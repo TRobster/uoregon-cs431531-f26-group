@@ -8,8 +8,10 @@ void deposit(Grid &g, const vector<Particle> &plasma, size_t total)
     g.addBackground();
 }
 
-int main()
+int main(int argc, char **argv)
 {
     cout << "omp threads " << omp_get_max_threads() << "\n" << endl;
-    runPaper({ threadedPush, deposit, threadedMeasure, nullptr, 0, 1 });
+    Version v = { threadedPush, deposit, threadedMeasure, nullptr, 0, 1 };
+    if (argc > 1) return snapshotCommand(v, argc, argv);
+    runPaper(v);
 }

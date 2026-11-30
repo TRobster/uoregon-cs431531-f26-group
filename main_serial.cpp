@@ -1,4 +1,5 @@
 #include "run.hpp"
+#include "snapshot.hpp"
 
 void push(const Grid &g, vector<Particle> &plasma)
 {
@@ -14,7 +15,9 @@ void deposit(Grid &g, const vector<Particle> &plasma, size_t total)
     g.addBackground();
 }
 
-int main()
+int main(int argc, char **argv)
 {
-    runPaper({ push, deposit, measure, nullptr, 0, 1 });
+    Version v = { push, deposit, measure, nullptr, 0, 1 };
+    if (argc > 1) return snapshotCommand(v, argc, argv);
+    runPaper(v);
 }
