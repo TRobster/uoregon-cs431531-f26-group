@@ -1,9 +1,10 @@
 #!/bin/bash
-#SBATCH --account=cis431_531
+#SBATCH --account=smearlab
 #SBATCH --partition=compute
 #SBATCH --job-name=ts_hybrid
 #SBATCH --output=slurm-%j.out
 #SBATCH --time=0-00:10:00
+#SBATCH --mem=16000M     
 #SBATCH --nodes=1
 #SBATCH --ntasks-per-node=2
 #SBATCH --cpus-per-task=4
