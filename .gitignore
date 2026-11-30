@@ -45,3 +45,4 @@ results/
 
 # simulation output
 *.csv
+snap/

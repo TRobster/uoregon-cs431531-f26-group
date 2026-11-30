@@ -1,4 +1,5 @@
 #include "run.hpp"
+#include "snapshot.hpp"
 #include "threaded.hpp"
 #include <omp.h>
 

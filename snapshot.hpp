@@ -157,3 +157,186 @@ inline SnapHeader loadState(const string &name, const SnapHeader &want, Grid &g,
     f.read((char *)plasma.data(), plasma.size() * sizeof(Particle));
     if (!f) throw runtime_error("could not read " + name);
 
+    // reading skips Grid::wrap, and a particle outside [0, L) would make deposit write out of bounds
+    for (size_t p = 0; p < plasma.size(); p++)
+    {
+        double x = plasma[p].retPos();
+        if (!(x >= 0.0 && x < g.retLength())) throw runtime_error(name + " is damaged, a particle is outside the domain");
+    }
+
+    // phi and E depend only on rho, so solving again restores them
+    copy(fields.begin(), fields.begin() + n, g.rhoData());
+    g.fieldSolve();
+    for (size_t i = 0; i < n; i++)
+    {
+        closeTo("phi", g.retPhi((int)i), fields[n + i]);
+        closeTo("E", g.retE((int)i), fields[2 * n + i]);
+    }
+    return h;
+}
+
+// before timing, this version's deposit and measure must reproduce the checkpoint
+inline void checkKernels(const Version &v, const SnapHeader &h, const Grid &g, const vector<Particle> &plasma)
+{
+    Grid rebuilt(PAPER_L, PAPER_N);
+    v.deposit(rebuilt, plasma, h.total);
+    for (int i = 0; i < g.retCells(); i++)
+    {
+        closeTo("rho from deposit", rebuilt.retRho(i), g.retRho(i));
+    }
+
+    Energy e = v.measure(g, plasma, h.total);
+    closeTo("kinetic energy from measure", e.kinetic, h.energy.kinetic);
+    closeTo("field energy from measure", e.field, h.energy.field);
+    closeTo("momentum from measure", e.momentum, h.energy.momentum);
+}
+
+inline double wallTime()
+{
+    return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// the loop in run(), without the output. Updates h and adds the seconds spent in each part to times.
+inline void runSteps(const Version &v, SnapHeader &h, Grid &g, vector<Particle> &plasma, int steps, double times[4])
+{
+    for (int i = 0; i < steps; i++)
+    {
+        double start = wallTime();
+        v.push(g, plasma);
+        double pushed = wallTime();
+        v.deposit(g, plasma, h.total);
+        double deposited = wallTime();
+        g.fieldSolve();
+        double solved = wallTime();
+        h.energy = v.measure(g, plasma, h.total);
+        double measured = wallTime();
+
+        times[0] += pushed - start;
+        times[1] += deposited - pushed;
+        times[2] += solved - deposited;
+        times[3] += measured - solved;
+
+        h.step++;
+        double energy = h.energy.kinetic + h.energy.field;
+        h.worstDrift = max(h.worstDrift, fabs(energy - h.startEnergy) / h.startEnergy);
+    }
+}
+
+inline void saveSnapshots(const Version &v, const Setup &setup)
+{
+    if (v.ranks > 1) throw runtime_error("save needs a single process, use ts_serial or ts_omp");
+#ifdef _WIN32
+    _mkdir(SNAP_DIR);
+#else
+    mkdir(SNAP_DIR, 0755);
+#endif
+
+    // never replace a checkpoint by accident, earlier timings may depend on it
+    for (int step : { 0, SNAP_STEP })
+    {
+        string name = snapName(setup, step);
+        if (ifstream(name)) throw runtime_error(name + " already exists, delete it first to replace it");
+    }
+
+    Grid gnarl(PAPER_L, PAPER_N);
+    SnapHeader h = snapHeader(gnarl, setup, 0);
+    vector<Particle> plasma = initParticles(gnarl, setup);
+    v.deposit(gnarl, plasma, h.total);
+    gnarl.fieldSolve();
+    h.energy = v.measure(gnarl, plasma, h.total);
+    h.startEnergy = h.energy.kinetic + h.energy.field;
+    saveState(snapName(setup, 0), h, gnarl, plasma);
+
+    double times[4] = { 0.0, 0.0, 0.0, 0.0 };
+    while (h.step < SNAP_STEP)
+    {
+        runSteps(v, h, gnarl, plasma, min(100, SNAP_STEP - h.step), times);
+        cout << "step " << h.step << " of " << SNAP_STEP << endl;
+    }
+    saveState(snapName(setup, SNAP_STEP), h, gnarl, plasma);
+}
+
+// with MPI the times are from rank 0, and deposit and measure include the MPI sums
+inline void timeSnapshot(const Version &v, const Setup &setup, int start, int steps)
+{
+    Grid gnarl(PAPER_L, PAPER_N);
+    vector<Particle> plasma;
+    string name = snapName(setup, start);
+
+    double before = wallTime();
+    SnapHeader h = loadState(name, snapHeader(gnarl, setup, start), gnarl, plasma, v.rank, v.ranks);
+    double loading = wallTime() - before;
+    checkKernels(v, h, gnarl, plasma);
+
+    double times[4] = { 0.0, 0.0, 0.0, 0.0 };
+    runSteps(v, h, gnarl, plasma, steps, times);
+    if (v.rank != 0) return;
+
+    const char *parts[4] = { "push", "deposit", "solve", "measure" };
+    double loop = times[0] + times[1] + times[2] + times[3];
+    cout << name << ", " << h.total << " particles" << endl;
+    cout << fixed << setprecision(3) << "loading " << loading << " s, not included below" << endl;
+    cout << steps << " steps, t = " << start * DT << " to " << h.step * DT << endl;
+    for (int i = 0; i < 4; i++)
+    {
+        cout << setw(8) << parts[i] << setw(12) << 1e3 * times[i] / steps << " ms/step"
+             << setw(9) << 100.0 * times[i] / loop << " %" << endl;
+    }
+    cout << setw(8) << "loop" << setw(12) << 1e3 * loop / steps << " ms/step, " << loop << " s in total" << endl;
+    cout << h.total * steps / loop / 1e6 << " million particle updates/s" << endl;
+
+    // compare these between versions, they should agree to about 10 digits
+    cout << setprecision(12) << "KE " << h.energy.kinetic << ", FE " << h.energy.field
+         << ", momentum " << h.energy.momentum << endl;
+    cout << defaultfloat << setprecision(6) << "worst relative energy drift since t = 0: " << h.worstDrift << endl;
+}
+
+// returns -1 if text is not a plain number, which the checks in snapshotCommand refuse
+inline double readNumber(const char *text)
+{
+    char *end;
+    double value = strtod(text, &end);
+    return (end == text || *end != '\0') ? -1.0 : value;
+}
+
+// runs the save or time command in argv, returns the exit code
+inline int snapshotCommand(const Version &v, int argc, char **argv)
+{
+    string command = argv[1];
+    bool saving = command == "save" && argc == 4;
+    bool timing = command == "time" && (argc == 5 || argc == 6);
+    double A = argc > 2 ? readNumber(argv[2]) : -1.0;
+    double perCell = argc > 3 ? readNumber(argv[3]) : -1.0;
+    double t = argc > 4 ? readNumber(argv[4]) : 0.0;
+    double steps = argc > 5 ? readNumber(argv[5]) : 100.0;
+
+    if (!(saving || timing)
+        || !(A == 0.0 || A == 0.1 || A == 0.5)
+        || !(perCell >= 1.0 && perCell <= SNAP_MAX_PER_CELL && perCell == floor(perCell))
+        || !(t == 0.0 || t == 25.0)
+        || !(steps >= 1.0 && steps <= 1e6 && steps == floor(steps)))
+    {
+        cerr << "usage: " << argv[0] << " save <A> <perCell>\n"
+             << "       " << argv[0] << " time <A> <perCell> <t> [steps]\n"
+             << "  A        0.0, 0.1 or 0.5\n"
+             << "  perCell  1 to " << SNAP_MAX_PER_CELL << ", 100 is 51k particles, 6400 is 3.3M, 51200 is 26M\n"
+             << "  t        0 or 25\n"
+             << "  steps    number of steps to time, default 100" << endl;
+        return 1;
+    }
+
+    Setup setup;
+    setup.A = A;
+    setup.perCell = (int)perCell;
+    try
+    {
+        if (saving) saveSnapshots(v, setup);
+        else timeSnapshot(v, setup, (int)round(t / DT), (int)steps);
+    }
+    catch (const exception &e)
+    {
+        cerr << "snapshot error: " << e.what() << endl;
+        return 1;
+    }
+    return 0;
+}

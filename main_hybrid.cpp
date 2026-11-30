@@ -1,4 +1,5 @@
 #include "run.hpp"
+#include "snapshot.hpp"
 #include "threaded.hpp"
 #include <mpi.h>
 #include <omp.h>
@@ -43,7 +44,9 @@ int main(int argc, char **argv)
     MPI_Comm_size(MPI_COMM_WORLD, &numRanks);
 
     if (myRank == 0) cout << "ranks " << numRanks << ", omp threads " << omp_get_max_threads() << "\n" << endl;
-    runPaper({ threadedPush, deposit, measureAll, gatherAll, myRank, numRanks });
+    Version v = { threadedPush, deposit, measureAll, gatherAll, myRank, numRanks };
+    if (argc == 1) runPaper(v);
+    else if (snapshotCommand(v, argc, argv) != 0) MPI_Abort(MPI_COMM_WORLD, 1);
 
     MPI_Finalize();
 }
