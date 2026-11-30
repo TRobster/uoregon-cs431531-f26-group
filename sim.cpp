@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 // mass of one macro-particle, so that the macro charge to mass ratio is the electron one
-static double macroMass(size_t Np)
+double macroMass(size_t Np)
 {
     return ELECTRON_M * N0 * PAPER_L / Np;
 }

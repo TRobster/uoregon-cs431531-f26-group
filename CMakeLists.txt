@@ -13,7 +13,7 @@ option(TS_ENABLE_MPI "Build the OpenMP + MPI version (Talapas only)" OFF)
 option(TS_ENABLE_GPU "Build the CUDA version (Talapas only)" OFF)
 
 # shared parts
-add_library(core STATIC particle.cpp sim.cpp)
+add_library(core STATIC particle.cpp sim.cpp run.cpp)
 target_include_directories(core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(core PUBLIC _USE_MATH_DEFINES)
 
@@ -28,8 +28,10 @@ target_link_libraries(ts_verify PRIVATE core)
 # openmp
 find_package(OpenMP COMPONENTS CXX)
 if(OpenMP_CXX_FOUND)
+  add_library(threaded STATIC threaded.cpp)
+  target_link_libraries(threaded PUBLIC core OpenMP::OpenMP_CXX)
   add_executable(ts_omp main_omp.cpp)
-  target_link_libraries(ts_omp PRIVATE core OpenMP::OpenMP_CXX)
+  target_link_libraries(ts_omp PRIVATE threaded)
 else()
   message(WARNING "OpenMP not found, skipping ts_omp")
 endif()
@@ -41,7 +43,7 @@ if(TS_ENABLE_MPI)
   endif()
   find_package(MPI REQUIRED COMPONENTS CXX)
   add_executable(ts_hybrid main_hybrid.cpp)
-  target_link_libraries(ts_hybrid PRIVATE core OpenMP::OpenMP_CXX MPI::MPI_CXX)
+  target_link_libraries(ts_hybrid PRIVATE threaded MPI::MPI_CXX)
 endif()
 
 # gpu
