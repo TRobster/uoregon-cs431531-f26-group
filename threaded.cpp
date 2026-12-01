@@ -41,7 +41,7 @@ void threadedDepositCharge(Grid &g, const vector<Particle> &plasma, size_t total
 Energy threadedMeasure(const Grid &g, const vector<Particle> &plasma, size_t total)
 {
     int count = (int)plasma.size();
-    double m = macroMass(total);
+    double m = macroMass(g, total);
     double ke = 0.0, mom = 0.0;
 
     #pragma omp parallel for reduction(+ : ke, mom)

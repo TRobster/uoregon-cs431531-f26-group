@@ -1,5 +1,5 @@
 #!/bin/bash
-#SBATCH --account=smearlab
+#SBATCH --account=cis431_531
 #SBATCH --partition=compute
 #SBATCH --job-name=ts_hybrid
 #SBATCH --output=slurm-%j.out

@@ -2,9 +2,9 @@
 #include <stdint.h>
 
 // mass of one macro-particle, so that the macro charge to mass ratio is the electron one
-double macroMass(size_t Np)
+double macroMass(const Grid &g, size_t Np)
 {
-    return ELECTRON_M * N0 * PAPER_L / Np;
+    return ELECTRON_M * N0 * g.retLength() / Np;
 }
 
 // quiet start, inverts the cumulative density x + (A/k)(1 - cos kx) = s with Newton
@@ -80,7 +80,7 @@ void advance(Grid &g, vector<Particle> &plasma)
 
 Energy measure(const Grid &g, const vector<Particle> &plasma, size_t total)
 {
-    double m = macroMass(total);
+    double m = macroMass(g, total);
     double ke = 0.0, mom = 0.0;
     for (size_t p = 0; p < plasma.size(); p++)
     {

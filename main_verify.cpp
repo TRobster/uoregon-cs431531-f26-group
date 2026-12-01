@@ -190,7 +190,8 @@ static void plasmaOscillation()
     {
         advance(g, plasma);
         double cur = sinAmp();
-        peakMax = max(peakMax, fabs(cur));
+        // only the last period counts, so both growth and damping are caught
+        if (step > steps - (int)round(2.0 * M_PI / DT)) peakMax = max(peakMax, fabs(cur));
         if (prev * cur < 0.0)
         {
             crossings.push_back((step - 1 + prev / (prev - cur)) * DT);
@@ -273,7 +274,7 @@ static void growthRate(int mode)
           "measured " + to_string(slope) + ", cold theory " + to_string(expect) + ", " + to_string(cnt) + " samples");
 }
 
-// modes with k * vb > omega_p are stable, so the seed must not grow
+// for nearly cold beams, modes with k * vb > omega_p are stable, so the seed must not grow
 static void stableMode(int mode)
 {
     Setup s = seededBeams(mode);
