@@ -33,4 +33,5 @@ double readNumber(const char *text);
 
 size_t sliceStart(size_t total, int rank, int ranks);
 
-void runPaper(const Version &v);
+// runs the paper's cases, by default all three amplitudes at 100 particles per cell with CSV output
+void runPaper(const Version &v, const RunOptions &opts = RunOptions());

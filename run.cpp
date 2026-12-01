@@ -118,7 +118,7 @@ size_t sliceStart(size_t total, int rank, int ranks)
     return total * rank / ranks;
 }
 
-static void run(const Version &v, const Setup &setup)
+static void run(const Version &v, const Setup &setup, bool csv)
 {
     double A = setup.A;
     bool root = v.rank == 0;
@@ -138,11 +138,12 @@ static void run(const Version &v, const Setup &setup)
 
     v.deposit(gnarl, plasma, total);
     gnarl.fieldSolve();
-    writeSnapshot(v, "phase_" + tag(A, 0) + ".csv", plasma, total);
+    if (csv) writeSnapshot(v, "phase_" + tag(A, 0) + ".csv", plasma, total);
 
     Energy e0 = v.measure(gnarl, plasma, total);
     double worstDrift = 0.0;
 
+    double start = wallTime();
     for (int step = 1; step <= steps; step++)
     {
         v.push(gnarl, plasma);
@@ -154,20 +155,26 @@ static void run(const Version &v, const Setup &setup)
         worstDrift = max(worstDrift, fabs(energy - (e0.kinetic + e0.field)) / (e0.kinetic + e0.field));
 
         if (root && (step % PRINT_EVERY == 0 || step == steps)) printRow(step, e, gnarl);
-        if (root && step == fieldStep) writeField("field_" + tag(A, step) + ".csv", gnarl);
-        if (step == snapA || step == steps) writeSnapshot(v, "phase_" + tag(A, step) + ".csv", plasma, total);
+        if (csv && root && step == fieldStep) writeField("field_" + tag(A, step) + ".csv", gnarl);
+        if (csv && (step == snapA || step == steps)) writeSnapshot(v, "phase_" + tag(A, step) + ".csv", plasma, total);
     }
 
-    if (root) cout << "worst relative energy drift " << worstDrift << "\n" << endl;
+    double loop = wallTime() - start;
+
+    if (root)
+    {
+        cout << "loop time " << loop << " s, " << total * steps / loop / 1e6 << " million particle updates/s" << endl;
+        cout << "worst relative energy drift " << worstDrift << "\n" << endl;
+    }
 }
 
-void runPaper(const Version &v)
+void runPaper(const Version &v, const RunOptions &opts)
 {
-    double amplitudes[] = { 0.0, 0.1, 0.5 };
-    for (double A : amplitudes)
+    for (double A : opts.amplitudes)
     {
         Setup setup;
         setup.A = A;
-        run(v, setup);
+        setup.perCell = opts.perCell;
+        run(v, setup, opts.csv);
     }
 }
