@@ -1,4 +1,5 @@
 #include "run.hpp"
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <iomanip>
@@ -53,6 +54,18 @@ static void printRow(int step, const Energy &e, const Grid &g)
     }
     cout << setw(5) << step << setw(8) << step * DT << setw(13) << e.kinetic << setw(13) << e.field
          << setw(13) << e.kinetic + e.field << setw(13) << e.momentum << setw(13) << maxE << endl;
+}
+
+double wallTime()
+{
+    return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+double readNumber(const char *text)
+{
+    char *end;
+    double value = strtod(text, &end);
+    return (end == text || *end != '\0') ? -1.0 : value;
 }
 
 size_t sliceStart(size_t total, int rank, int ranks)

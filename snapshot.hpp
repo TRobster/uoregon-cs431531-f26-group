@@ -1,6 +1,5 @@
 #pragma once
 #include "run.hpp"
-#include <chrono>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -191,11 +190,6 @@ inline void checkKernels(const Version &v, const SnapHeader &h, const Grid &g, c
     closeTo("momentum from measure", e.momentum, h.energy.momentum);
 }
 
-inline double wallTime()
-{
-    return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count();
-}
-
 // the loop in run(), without the output. Updates h and adds the seconds spent in each part to times.
 inline void runSteps(const Version &v, SnapHeader &h, Grid &g, vector<Particle> &plasma, int steps, double times[4])
 {
@@ -289,14 +283,6 @@ inline void timeSnapshot(const Version &v, const Setup &setup, int start, int st
     cout << setprecision(12) << "KE " << h.energy.kinetic << ", FE " << h.energy.field
          << ", momentum " << h.energy.momentum << endl;
     cout << defaultfloat << setprecision(6) << "worst relative energy drift since t = 0: " << h.worstDrift << endl;
-}
-
-// returns -1 if text is not a plain number, which the checks in snapshotCommand refuse
-inline double readNumber(const char *text)
-{
-    char *end;
-    double value = strtod(text, &end);
-    return (end == text || *end != '\0') ? -1.0 : value;
 }
 
 // runs the save or time command in argv, returns the exit code
