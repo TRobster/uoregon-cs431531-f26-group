@@ -13,6 +13,11 @@ int main(int argc, char **argv)
 {
     cout << "omp threads " << omp_get_max_threads() << "\n" << endl;
     Version v = { threadedPush, deposit, threadedMeasure, nullptr, 0, 1 };
-    if (argc > 1) return snapshotCommand(v, argc, argv);
-    runPaper(v);
+
+    // save and time go to the checkpoint code, anything starting with - is a flag for the paper run
+    if (argc > 1 && argv[1][0] != '-') return snapshotCommand(v, argc, argv);
+
+    RunOptions opts;
+    if (!parseRunOptions(argc, argv, opts, true)) return 1;
+    runPaper(v, opts);
 }

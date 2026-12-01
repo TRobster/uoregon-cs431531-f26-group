@@ -45,8 +45,23 @@ int main(int argc, char **argv)
 
     if (myRank == 0) cout << "ranks " << numRanks << ", omp threads " << omp_get_max_threads() << "\n" << endl;
     Version v = { threadedPush, deposit, measureAll, gatherAll, myRank, numRanks };
-    if (argc == 1) runPaper(v);
-    else if (snapshotCommand(v, argc, argv) != 0) MPI_Abort(MPI_COMM_WORLD, 1);
+
+    // save and time go to the checkpoint code, anything starting with - is a flag for the paper run
+    if (argc > 1 && argv[1][0] != '-')
+    {
+        if (snapshotCommand(v, argc, argv) != 0) MPI_Abort(MPI_COMM_WORLD, 1);
+    }
+    else
+    {
+        // every rank parses the same arguments, so on bad input they all stop here together
+        RunOptions opts;
+        if (!parseRunOptions(argc, argv, opts, myRank == 0))
+        {
+            MPI_Finalize();
+            return 1;
+        }
+        runPaper(v, opts);
+    }
 
     MPI_Finalize();
 }
