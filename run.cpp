@@ -68,6 +68,51 @@ double readNumber(const char *text)
     return (end == text || *end != '\0') ? -1.0 : value;
 }
 
+// prints how to call the program, only on rank 0 so MPI runs don't print it once per rank
+static bool usage(const char *prog, bool root)
+{
+    if (root)
+    {
+        cerr << "usage: " << prog << " [--per-cell N] [--amplitude A] [--no-csv]\n"
+             << "  --per-cell N   particles per cell, 1 to " << MAX_PER_CELL << " (default 100)\n"
+             << "                 100 is 51k particles, 6400 is 3.3M, 51200 is 26M\n"
+             << "  --amplitude A  run only this A, 0.0, 0.1 or 0.5 (default: all three)\n"
+             << "  --no-csv       write no CSV files, use this when timing\n"
+             << "or:    " << prog << " save|time ...   checkpoint timing, run '" << prog << " save' for help" << endl;
+    }
+    return false;
+}
+
+bool parseRunOptions(int argc, char **argv, RunOptions &opts, bool root)
+{
+    for (int i = 1; i < argc; i++)
+    {
+        string arg = argv[i];
+
+        if (arg == "--no-csv")
+        {
+            opts.csv = false;
+        }
+        else if (arg == "--per-cell" && i + 1 < argc)
+        {
+            double n = readNumber(argv[++i]);
+            if (!(n >= 1 && n <= MAX_PER_CELL && n == floor(n))) return usage(argv[0], root);
+            opts.perCell = (int)n;
+        }
+        else if (arg == "--amplitude" && i + 1 < argc)
+        {
+            double A = readNumber(argv[++i]);
+            if (!(A == 0.0 || A == 0.1 || A == 0.5)) return usage(argv[0], root);
+            opts.amplitudes = { A };
+        }
+        else
+        {
+            return usage(argv[0], root);
+        }
+    }
+    return true;
+}
+
 size_t sliceStart(size_t total, int rank, int ranks)
 {
     return total * rank / ranks;
