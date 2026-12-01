@@ -10,4 +10,5 @@
 
 module load gcc/13.1.0 cuda/12.4.1
 
-srun ./build/ts_gpu
+# program flags come from: pixi run batch gpu [slurm flags] -- [program flags]
+srun ./build/ts_gpu ${TS_ARGS:-}

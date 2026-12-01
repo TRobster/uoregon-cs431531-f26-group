@@ -21,6 +21,8 @@ TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY",
             "NODE_FAIL", "PREEMPTED", "BOOT_FAIL", "DEADLINE"}
 LF_ONLY = {".sh", ".sbatch"}
 TARGETS = ("serial", "omp", "hybrid", "gpu")
+# program flags after -- travel through ssh and a shell variable, so only plain characters are allowed
+SAFE_ARG = re.compile(r"^[A-Za-z0-9._=+-]+$")
 
 
 def say(msg, **kw):
@@ -108,7 +110,7 @@ def wait_for_job(job):
 def show_output(stamp, job):
     dest = ROOT / "results" / stamp
     dest.mkdir(parents=True, exist_ok=True)
-    files = "VERSION build.log slurm-*.out output"
+    files = "VERSION ARGS build.log slurm-*.out output"
     r = ssh(f"cd twostream-runs/{stamp} && tar czf - $(ls -d {files} 2>/dev/null)")
     if r.returncode != 0:
         die(f"could not fetch results: {r.stderr.decode().strip()}")
@@ -151,7 +153,7 @@ def start_session(gpu):
     return m.group(1)
 
 
-def run_in_session(target, job, gpu):
+def run_in_session(target, job, gpu, program):
     r = ssh(f"squeue -j {job} -h -o %T | grep -qx RUNNING || exit 3; "
             f"mkdir -p twostream-session/{job}/src && tar xzf - -C twostream-session/{job}/src",
             stdin_file=make_archive())
@@ -161,28 +163,29 @@ def run_in_session(target, job, gpu):
     if r.returncode != 0:
         die(f"sync failed: {r.stderr.decode().strip()}. Is the UO VPN connected?")
 
-    r = run(["ssh", *SSH_OPTS, HOST, "bash", "-s", "--", job, target, "1" if gpu else "0"],
+    r = run(["ssh", *SSH_OPTS, HOST, "bash", "-s", "--", job, target, "1" if gpu else "0",
+             shlex.quote(" ".join(program))],
             input=lf_script("session_run.sh"))
     if r.returncode != 0:
         die(f"run failed (exit {r.returncode})")
     return True
 
 
-def cmd_remote(target):
+def cmd_remote(target, program):
     gpu = target == "gpu"
     if SESSION.exists():
         job, has_gpu = read_session()
         if gpu and not has_gpu:
             say("current session has no GPU, replacing it")
             end_session()
-        elif run_in_session(target, job, has_gpu):
+        elif run_in_session(target, job, has_gpu, program):
             return
         else:
             say("your session ended (expired or preempted), starting a new one")
-    run_in_session(target, start_session(gpu), gpu)
+    run_in_session(target, start_session(gpu), gpu, program)
 
 
-def cmd_batch(target, detach, extra):
+def cmd_batch(target, detach, extra, program):
     check_connection()
     stamp = time.strftime("%Y%m%d-%H%M%S")
     version = git_version()
@@ -192,8 +195,9 @@ def cmd_batch(target, detach, extra):
     if r.returncode != 0:
         die(f"sync failed: {r.stderr.decode().strip()}")
 
-    say(f"building and submitting {target}", flush=True)
-    r = ssh("bash", "-l", "-s", "--", stamp, target, version, *map(shlex.quote, extra),
+    flags = " ".join(program)
+    say(f"building and submitting {target}" + (f" with program flags: {flags}" if flags else ""), flush=True)
+    r = ssh("bash", "-l", "-s", "--", stamp, target, version, shlex.quote(flags), *map(shlex.quote, extra),
             stdin_bytes=lf_script("remote_build.sh"))
     if r.returncode != 0:
         say("build output:", file=sys.stderr)
@@ -279,7 +283,20 @@ def cmd_setup():
     say("done, you can now use pixi run remote <serial|omp|hybrid|gpu>")
 
 
+def split_program_args(argv):
+    # everything after the first -- is for the program, everything before it is for this script and Slurm
+    if "--" not in argv:
+        return argv, []
+    i = argv.index("--")
+    return argv[:i], argv[i + 1:]
+
+
 def main():
+    own, program = split_program_args(sys.argv[1:])
+    for arg in program:
+        if not SAFE_ARG.match(arg):
+            die(f"program flag {arg!r} is not allowed, use only letters, digits and . _ = + -")
+
     parser = argparse.ArgumentParser(prog="remote.py")
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("remote").add_argument("target", choices=TARGETS)
@@ -289,14 +306,16 @@ def main():
     sub.add_parser("session").add_argument("action", nargs="?", default="status", choices=["status", "end"])
     sub.add_parser("results")
     sub.add_parser("setup")
-    args, extra = parser.parse_known_args()
+    args, extra = parser.parse_known_args(own)
 
     if extra and args.cmd != "batch":
         parser.error(f"unrecognized arguments: {' '.join(extra)}")
+    if program and args.cmd not in ("remote", "batch"):
+        parser.error("flags after -- are only for remote and batch")
     if args.cmd == "remote":
-        cmd_remote(args.target)
+        cmd_remote(args.target, program)
     elif args.cmd == "batch":
-        cmd_batch(args.target, args.detach, extra)
+        cmd_batch(args.target, args.detach, extra, program)
     elif args.cmd == "session":
         cmd_session(args.action)
     elif args.cmd == "results":

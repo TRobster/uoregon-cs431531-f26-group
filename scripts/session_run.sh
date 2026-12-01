@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-job=$1; target=$2; gpu=$3
+job=$1; target=$2; gpu=$3; args=${4:-}
 cd "$HOME/twostream-session/$job/src"
 flags=(-DTS_ENABLE_MPI=ON)
 [ "$gpu" = 1 ] && flags+=(-DTS_ENABLE_GPU=ON)
@@ -25,9 +25,10 @@ if ! step -n1 -c8 bash -c 'cmake -B build "$@" && cmake --build build -j8' _ "${
   exit 1
 fi
 
+# $args is unquoted on purpose, so each flag becomes its own argument
 case $target in
-  serial) step -n1 -c1 ./build/ts_serial ;;
-  omp)    export OMP_NUM_THREADS=8; step -n1 -c8 ./build/ts_omp ;;
-  hybrid) export OMP_NUM_THREADS=4; step -n2 -c4 ./build/ts_hybrid ;;
-  gpu)    step -n1 -c1 --gpus=1 ./build/ts_gpu ;;
+  serial) step -n1 -c1 ./build/ts_serial $args ;;
+  omp)    export OMP_NUM_THREADS=8; step -n1 -c8 ./build/ts_omp $args ;;
+  hybrid) export OMP_NUM_THREADS=4; step -n2 -c4 ./build/ts_hybrid $args ;;
+  gpu)    step -n1 -c1 --gpus=1 ./build/ts_gpu $args ;;
 esac

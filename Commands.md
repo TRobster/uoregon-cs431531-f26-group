@@ -45,21 +45,26 @@ Connect to the UO VPN. Setup is once per developer.
 | Command | What it does |
 | --- | --- |
 | `pixi run remote-setup` | create the SSH key, add the `~/.ssh/config` entry, install the key (needs password and DUO). Does nothing if already set up. |
-| `pixi run remote <serial\|omp\|hybrid\|gpu>` | fast run, about 3 seconds. Reserves a node on first use, then reuses it. Output streams to your terminal and nothing is saved. |
-| `pixi run batch <serial\|omp\|hybrid\|gpu> [flags]` | normal Slurm job. Waits, prints the output, and saves it in `results/<timestamp>/` with a `VERSION` file. |
+| `pixi run remote <serial\|omp\|hybrid\|gpu> [-- program flags]` | fast run, about 3 seconds at the default size. Reserves a node on first use, then reuses it. Output streams to your terminal and nothing is saved. |
+| `pixi run batch <serial\|omp\|hybrid\|gpu> [slurm flags] [-- program flags]` | normal Slurm job. Waits, prints the output, and saves it in `results/<timestamp>/` with a `VERSION` file (the git commit) and an `ARGS` file (the program flags). |
 | `pixi run results` | state of the last batch job, and its output once finished |
 | `pixi run session` | state of your reserved node |
 | `pixi run session end` | release the reserved node |
 
 ## Large runs
 
-Use `batch`. Any flag you add is passed straight to Slurm (`sbatch`), overriding the defaults in `slurm/<target>.sbatch`. Add `--detach` to submit and return immediately, then check with `pixi run results`.
+Use `batch`. Flags before `--` go to Slurm (`sbatch`), overriding the defaults in `slurm/<target>.sbatch`. Flags after `--` go to the program, the same ones listed under [Program options](#program-options). Add `--detach` to submit and return immediately, then check with `pixi run results`.
 
 ```
 pixi run batch hybrid --nodes 4 --ntasks-per-node 8 --cpus-per-task 4 --time 02:00:00
 pixi run batch hybrid --nodes 8 --ntasks-per-node 16 --partition computelong --time 3-00:00:00 --detach
 pixi run batch omp --cpus-per-task 32 --exclusive
+pixi run batch omp --cpus-per-task 16 --exclusive -- --per-cell 6400 --amplitude 0.5 --no-csv
+pixi run remote hybrid -- --per-cell 1600 --no-csv
 ```
+
+- Program flags may only contain letters, digits and `. _ = + -`, anything else is refused before connecting.
+- `remote` takes program flags too, but not Slurm flags. Its node is fixed at 8 CPUs, and big runs there are slow and get no saved output, so use `batch` for anything above a few hundred particles per cell.
 
 - `--nodes`, `--ntasks-per-node` (MPI ranks per node), `--cpus-per-task` (OpenMP threads per rank), `--time` (`D-HH:MM:SS`), `--partition` (`compute` is 1 day, `computelong` is 14 days), `--exclusive` (whole nodes, no neighbors, use it for timing).
 - OpenMP thread count is set from `--cpus-per-task` automatically.

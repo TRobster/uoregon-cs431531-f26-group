@@ -10,4 +10,5 @@
 
 module load gcc/13.1.0
 
-srun ./build/ts_serial
+# program flags come from: pixi run batch serial [slurm flags] -- [program flags]
+srun ./build/ts_serial ${TS_ARGS:-}
