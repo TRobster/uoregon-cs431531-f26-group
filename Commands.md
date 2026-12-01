@@ -6,11 +6,37 @@ Run everything from the project root as `pixi run <task>`.
 
 | Command | What it does |
 | --- | --- |
-| `pixi run build` | configure and build `ts_serial` and `ts_omp` into `build/` |
-| `pixi run serial` | build if needed, run the serial version |
-| `pixi run omp` | build if needed, run OpenMP with 4 threads |
+| `pixi run build` | configure and build `ts_serial`, `ts_omp` and `ts_verify` into `build/` |
+| `pixi run serial [flags]` | build if needed, run the serial version |
+| `pixi run omp [flags]` | build if needed, run OpenMP with 4 threads |
+| `pixi run verify` | build if needed, check the physics (Poisson solver, plasma frequency, conservation, growth rates). Ends with `all passed 0` |
 | `pixi run hybrid` | refuses, tells you to use `remote hybrid` |
 | `pixi run gpu` | refuses, tells you to use `remote gpu` |
+
+## Program options
+
+With no flags each program runs the paper's three cases (A = 0.0, 0.1, 0.5) at 100 particles per cell, writes CSV files into the current folder, and prints the energy table and the loop time. The grid is always 512 cells, so the problem size is set by particles per cell.
+
+| Flag | What it does |
+| --- | --- |
+| `--per-cell N` | particles per cell, 1 to 51200 (default 100). 100 is 51k particles, 6400 is 3.3M, 51200 is 26M |
+| `--amplitude A` | run only this amplitude, 0.0, 0.1 or 0.5 (default: all three) |
+| `--no-csv` | write no files. Use it for any timing run, since the loop time includes file writing and each phase CSV is about 440 MB at 26M particles |
+
+```
+pixi run serial --amplitude 0.5
+pixi run omp --per-cell 6400 --no-csv
+./build/ts_omp --per-cell 51200 --amplitude 0.5 --no-csv
+```
+
+The end of each case prints `loop time ... s, ... million particle updates/s`. It covers the 2000 steps only, not the setup. With MPI it is rank 0's time.
+
+Checkpoint timing is separate and starts with a word instead of a flag. `save` writes the t = 0 and t = 25 states into `snap/`, and `time` loads one and times only the steps, split into push, deposit, solve and measure:
+
+```
+./build/ts_serial save 0.5 6400          # serial or omp only
+./build/ts_omp time 0.5 6400 25 100      # A, per cell, start time (0 or 25), steps
+```
 
 ## Talapas
 
