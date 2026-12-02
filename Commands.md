@@ -34,7 +34,7 @@ Talapas commands need the UO VPN.
 
 ## Program options
 
-With no flags each program runs the paper's three cases (A = 0.0, 0.1, 0.5) at 100 particles per cell, writes the phase space and field CSV files into `output/viz-paper/` (see Visualization data), and prints the energy table and the loop time. The grid is always 512 cells, so the problem size is set by particles per cell.
+With no flags `ts_serial`, `ts_omp` and `ts_hybrid` run the paper's three cases (A = 0.0, 0.1, 0.5) at 100 particles per cell, writes the phase space and field CSV files into `output/viz-paper/` (see Visualization data), and prints the energy table and the loop time. The grid is always 512 cells, so the problem size is set by particles per cell.
 
 | Flag | What it does |
 | --- | --- |
@@ -75,7 +75,12 @@ pixi run remote hybrid -- --per-cell 1600 --no-csv
 - `--nodes`, `--ntasks-per-node` (MPI ranks per node), `--cpus-per-task` (OpenMP threads per rank), `--time` (`D-HH:MM:SS`), `--partition` (`compute` is 1 day, `computelong` is 14 days), `--exclusive` (whole nodes, no neighbors, use it for timing).
 - OpenMP thread count is set from `--cpus-per-task` automatically.
 - `ts_gpu` currently uses a single GPU. More GPUs need MPI + CUDA code first.
-- `ts_gpu` only times checkpoints: `ts_gpu time <A> <perCell> <t> [steps]`. The particles stay on the GPU, so it does no paper run. `remote gpu` times the perCell 100 checkpoint from `~/twostream-snap` (making it first if needed). `batch gpu` runs `ts_gpu` with no arguments, which only prints this usage.
+- `ts_gpu` only times checkpoints: `ts_gpu time <A> <perCell> <t> [steps]`. The particles stay on the GPU, so it has no paper run and takes none of the flags above. `remote gpu` and `batch gpu` read the checkpoints in `~/twostream-snap` (`sweep` makes them). With no program flags, `remote gpu` times the perCell 100 checkpoint, making it first if needed, and `batch gpu` only prints the usage:
+
+```
+pixi run remote gpu -- time 0.5 400 25 100
+pixi run batch gpu -- time 0.5 51200 25 100
+```
 - The hybrid defaults are 1 node, 2 ranks, 4 threads, 10 minutes. Raise `--time` for anything real, jobs are killed at the limit.
 
 ## Timing sweep
