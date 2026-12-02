@@ -66,15 +66,15 @@ Use `batch`. Flags before `--` go to Slurm (`sbatch`), overriding the defaults i
 ```
 pixi run batch hybrid --nodes 4 --ntasks-per-node 8 --cpus-per-task 4 --time 02:00:00
 pixi run batch hybrid --nodes 8 --ntasks-per-node 16 --partition computelong --time 3-00:00:00 --detach
-pixi run batch omp --cpus-per-task 32 --exclusive
-pixi run batch omp --cpus-per-task 16 --exclusive -- --per-cell 6400 --amplitude 0.5 --no-csv
+pixi run batch omp --cpus-per-task 32 --mem=0
+pixi run batch omp --cpus-per-task 16 --mem=0 -- --per-cell 6400 --amplitude 0.5 --no-csv
 pixi run remote hybrid -- --per-cell 1600 --no-csv
 ```
 
 - Program flags may only contain letters, digits and `. _ = + -`, anything else is refused before connecting.
 - `remote` takes program flags too, but not Slurm flags. Its node is fixed at 8 CPUs, and big runs there are slow and get no saved output, so use `batch` for anything above a few hundred particles per cell.
 
-- `--nodes`, `--ntasks-per-node` (MPI ranks per node), `--cpus-per-task` (OpenMP threads per rank), `--time` (`D-HH:MM:SS`), `--partition` (`compute` is 1 day, `computelong` is 14 days), `--exclusive` (whole nodes, no neighbors, use it for timing).
+- `--nodes`, `--ntasks-per-node` (MPI ranks per node), `--cpus-per-task` (OpenMP threads per rank), `--time` (`D-HH:MM:SS`), `--partition` (`compute` is 1 day, `computelong` is 14 days), `--mem=0` (takes all memory of each node, so no other job can share it, use it for timing). Do not use `--exclusive`: it holds all 128 cores and Talapas rejects it (`Requested node configuration is not available`).
 - OpenMP thread count is set from `--cpus-per-task` automatically.
 - `ts_gpu` currently uses a single GPU. More GPUs need MPI + CUDA code first.
 - `ts_gpu` only times checkpoints: `ts_gpu time <A> <perCell> <t> [steps]`. The particles stay on the GPU, so it has no paper run and takes none of the flags above. `remote gpu` and `batch gpu` read the checkpoints in `~/twostream-snap` (`sweep` makes them). With no program flags, `remote gpu` times the perCell 100 checkpoint, making it first if needed, and `batch gpu` only prints the usage:

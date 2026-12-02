@@ -6,7 +6,7 @@
 #SBATCH --time=0-00:30:00
 #SBATCH --nodes=2
 #SBATCH --ntasks-per-node=32
-#SBATCH --exclusive
+#SBATCH --mem=0
 #SBATCH --cpus-per-task=1
 
 module load gcc/13.1.0 openmpi/4.1.5
