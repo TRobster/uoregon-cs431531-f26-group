@@ -434,7 +434,8 @@ def timing_figures(note, rows, out):
     size_figure(cells, sizes, particles, versions, note, out / "size_scaling.png")
     surface_figure(cells, sizes, particles, versions, note, out / "surface.png")
     breakdown_figure(cells, gpu_cells, sizes, particles, note, out / "breakdown.png")
-    if gpu_cells:
+    # only data from a block-count sweep has more than one GPU configuration per size to compare
+    if len({c["p"] for c in gpu_cells.values()}) > 1:
         gpu_figure(gpu_cells, sizes, particles, note, out / "gpu_blocks.png")
 
 

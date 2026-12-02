@@ -25,7 +25,7 @@ Talapas commands need the UO VPN.
 | `pixi run session end` | release the reserved node |
 | `pixi run plot <timing.csv ...> [--ncu <ncu csv ...>] [--note TEXT]` | plot given files instead of the newest dataset. Figures go to a `plots/` folder next to the first input. Pass the cpu and gpu csv files together. |
 | `pixi run batch sweep [flags]` | strong scaling sweep for the CPU versions on two nodes, 64 cores each. Writes `output/timing.csv`, which comes back in `results/<timestamp>/output/`. See Timing sweep. |
-| `pixi run batch sweep-gpu [flags]` | the CUDA version at 1 to 1024 thread blocks and every size, on one A100 80GB PCIe. Writes `output/timing.csv`. |
+| `pixi run batch sweep-gpu [flags]` | the CUDA version at every size, on one A100 80GB PCIe. `gpu.cu` picks each kernel's block count, so there is one configuration per size. Writes `output/timing.csv`. |
 | `pixi run batch profile-gpu` | Nsight Compute (`ncu`) memory bandwidth of the three CUDA kernels at every size. Writes `output/ncu_pc<size>.csv`. |
 | `pixi run collect [--yes] [--allow-dirty]` | `data` without the plots |
 | `pixi run build` | configure and build `ts_serial` and `ts_omp` into `build/` |
@@ -44,6 +44,7 @@ pixi run batch omp --cpus-per-task 32 --exclusive
 - `--nodes`, `--ntasks-per-node` (MPI ranks per node), `--cpus-per-task` (OpenMP threads per rank), `--time` (`D-HH:MM:SS`), `--partition` (`compute` is 1 day, `computelong` is 14 days), `--exclusive` (whole nodes, no neighbors, use it for timing).
 - OpenMP thread count is set from `--cpus-per-task` automatically.
 - `ts_gpu` currently uses a single GPU. More GPUs need MPI + CUDA code first.
+- `ts_gpu` only times checkpoints: `ts_gpu time <A> <perCell> <t> [steps]`. The particles stay on the GPU, so it does no paper run. `remote gpu` times the perCell 100 checkpoint from `~/twostream-snap` (making it first if needed). `batch gpu` runs `ts_gpu` with no arguments, which only prints this usage.
 - The hybrid defaults are 1 node, 2 ranks, 4 threads, 10 minutes. Raise `--time` for anything real, jobs are killed at the limit.
 
 ## Timing sweep
@@ -69,7 +70,7 @@ pixi run batch sweep --export=ALL,PLAN=split --detach
 
 ## Visualization data
 
-Every paper run (`serial`, `omp`, `hybrid`, `gpu`) writes the phase space and field snapshots (`phase_A<amp>_t<time>.csv`, `field_A<amp>_t10.csv`) into `output/viz-paper/`, not the project root. `batch` saves them in `results/<timestamp>/output/viz-paper/`. Set `TS_VIZ_DIR` to use another folder.
+Every paper run (`serial`, `omp`, `hybrid`) writes the phase space and field snapshots (`phase_A<amp>_t<time>.csv`, `field_A<amp>_t10.csv`) into `output/viz-paper/`, not the project root. `batch` saves them in `results/<timestamp>/output/viz-paper/`. Set `TS_VIZ_DIR` to use another folder.
 
 ## Collecting all data
 

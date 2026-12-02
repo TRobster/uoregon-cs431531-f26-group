@@ -29,5 +29,12 @@ case $target in
   serial) step -n1 -c1 ./build/ts_serial ;;
   omp)    export OMP_NUM_THREADS=8; step -n1 -c8 ./build/ts_omp ;;
   hybrid) export OMP_NUM_THREADS=4; step -n2 -c4 ./build/ts_hybrid ;;
-  gpu)    step -n1 -c1 --gpus=1 ./build/ts_gpu ;;
+  gpu)
+    # ts_gpu only times a checkpoint, so make the smallest one first if the shared store does not have it
+    ln -sfn "$HOME/twostream-snap" snap
+    if [ ! -f snap/state_A0.5_pc100_t25.bin ]; then
+      rm -f snap/state_A0.5_pc100_t0.bin
+      OMP_NUM_THREADS=8 step -n1 -c8 ./build/ts_omp save 0.5 100
+    fi
+    step -n1 -c1 --gpus=1 ./build/ts_gpu time 0.5 100 25 100 ;;
 esac

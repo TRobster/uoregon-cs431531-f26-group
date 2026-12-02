@@ -14,7 +14,6 @@ START=25
 NODE_CORES=${NODE_CORES:-64}
 LADDER=${LADDER:-1:2:4:8:16:32:64}
 HYBRID_RANKS=${HYBRID_RANKS:-1:2:4:8:16}
-GPU_BLOCK_LIST=${GPU_BLOCK_LIST:-1:2:4:8:16:32:64:128:256:512:1024}
 NCU_METRICS=gpu__time_duration.sum,dram__bytes_read.sum,dram__bytes_write.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,sm__throughput.avg.pct_of_peak_sustained_elapsed
 if [ "$PLAN" = split ]; then SIZES=${SIZES:-6400:51200}; else SIZES=${SIZES:-100:400:1600:6400:25600:51200}; fi
 
@@ -23,7 +22,8 @@ export OMP_PLACES=cores
 
 configs() {
   case $PLAN in
-    gpu) for b in ${GPU_BLOCK_LIST//:/ }; do echo "gpu 1 $b"; done ;;
+    # ts_gpu picks each kernel's block count itself (gpu.cu), so there is one configuration per size
+    gpu) echo "gpu 1 1" ;;
     split) printf 'hybrid %s\n' "64 1" "16 4" "8 8" "2 32" "1 64" ;;
     *)
       echo "serial 1 1"
@@ -88,7 +88,7 @@ for pc in ${SIZES//:/ }; do
     if [ "$bin" = gpu ]; then cpus=1; gpu_flag=(--gpus=1); fi
     for rep in $(seq "$REPS"); do
       echo "== $bin ranks $ranks threads $threads perCell $pc repeat $rep"
-      GPU_BLOCKS=$threads OMP_NUM_THREADS=$cpus step $((ranks * cpus)) -n"$ranks" -c"$cpus" --cpu-bind=cores ${gpu_flag[@]+"${gpu_flag[@]}"} "./build/ts_$bin" time "$A" "$pc" "$START" "$STEPS"
+      OMP_NUM_THREADS=$cpus step $((ranks * cpus)) -n"$ranks" -c"$cpus" --cpu-bind=cores ${gpu_flag[@]+"${gpu_flag[@]}"} "./build/ts_$bin" time "$A" "$pc" "$START" "$STEPS"
     done
   done
 done
