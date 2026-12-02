@@ -266,7 +266,7 @@ def all_figure(cells, sizes, particles, versions, note, path):
     fig, axes = plt.subplots(1, 2, figsize=(17, 7), constrained_layout=True)
     for ax, field, ylabel in ((axes[0], "speedup", "speedup over serial"), (axes[1], "mups", "million particle updates / s")):
         for v in versions:
-            ps = core_counts(cells, v)
+            ps = [None] if v == "gpu" else core_counts(cells, v)
             for i, p in enumerate(ps):
                 pts = select(cells, v, p=p, field=field, key="particles")
                 if not pts:
