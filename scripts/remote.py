@@ -23,8 +23,8 @@ TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY",
             "NODE_FAIL", "PREEMPTED", "BOOT_FAIL", "DEADLINE"}
 LF_ONLY = {".sh", ".sbatch"}
 TARGETS = ("serial", "omp", "hybrid", "gpu")
-BATCH_TARGETS = TARGETS + ("sweep", "sweep-gpu", "profile-gpu")
-COLLECT_TARGETS = ("serial", "sweep", "sweep-gpu", "profile-gpu")
+BATCH_TARGETS = TARGETS + ("sweep", "sweep-hybrid", "sweep-split", "sweep-gpu", "profile-gpu")
+COLLECT_TARGETS = ("serial", "sweep", "sweep-hybrid", "sweep-split", "sweep-gpu", "profile-gpu")
 # program flags after -- travel through ssh and a shell variable, so only plain characters are allowed
 SAFE_ARG = re.compile(r"^[A-Za-z0-9._=+-]+$")
 
@@ -262,7 +262,10 @@ def build_dataset(jobs):
     out = {target: ROOT / "results" / stamp / "output" for target, stamp in stamps.items()}
     dest = ROOT / "results" / f"dataset-{jobs[0][1]}"
     dest.mkdir(parents=True, exist_ok=True)
-    pairs = [(out["sweep"] / "timing.csv", "timing_cpu.csv"), (out["sweep-gpu"] / "timing.csv", "timing_gpu.csv")]
+    pairs = [(out["sweep"] / "timing.csv", "timing_cpu.csv"), (out["sweep-hybrid"] / "timing.csv", "timing_hybrid.csv"),
+             (out["sweep-gpu"] / "timing.csv", "timing_gpu.csv")]
+    # not named timing_*.csv, so plot_metrics leaves it out: its five 64 core hybrid layouts would mix into the scaling figures
+    pairs += [(out["sweep-split"] / "timing.csv", "split_cpu.csv")]
     pairs += [(f, f.name) for f in sorted(out["profile-gpu"].glob("ncu_pc*.csv"))]
     for src, name in pairs:
         if not src.is_file():
@@ -288,7 +291,7 @@ def cmd_collect(yes, allow_dirty):
         version = git_version()
         if version.endswith("-dirty") and not allow_dirty:
             die("uncommitted changes, so the data could not be reproduced from a commit. Commit first, or pass --allow-dirty")
-        say("this submits, one after another: serial (paper run for the viz data, seconds), sweep (one 64 core node, up to 2 h), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
+        say("this submits, one after another: serial (paper run for the viz data, seconds), sweep (serial and OpenMP, one 64 core node, up to 2 h), sweep-hybrid and sweep-split (OpenMPI, 2 nodes x 32 cores, up to 30 min each), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
         if not yes and input("[remote] submit on the shared class allocation? [y/N] ").strip().lower() != "y":
             die("not submitted")
         jobs = submit_collect()

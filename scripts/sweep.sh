@@ -11,15 +11,31 @@ SRUN=${SRUN:-srun}
 SNAP_STORE=${SNAP_STORE:-$HOME/twostream-snap}
 A=0.5
 START=25
-NODE_CORES=${NODE_CORES:-64}
 LADDER=${LADDER:-1:2:4:8:16:32:64}
-HYBRID_RANKS=${HYBRID_RANKS:-1:2:4:8}
-NCU_METRICS=gpu__time_duration.sum,dram__bytes_read.sum,dram__bytes_write.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,sm__throughput.avg.pct_of_peak_sustained_elapsed
-# the CPU sweep stops at 6400, the GPU keeps the large sizes where it pulls ahead
+# The OpenMPI (hybrid) version runs on 2 nodes with 32 cores each, 64 in total, with its ranks split evenly
+# between the nodes. Serial and OpenMP run on one 64 core node, so every version tops out at 64 cores.
+HYBRID_NODES=${HYBRID_NODES:-2}
+HYBRID_NODE_CORES=${HYBRID_NODE_CORES:-32}
+HYBRID_THREADS=${HYBRID_THREADS:-4}
+HYBRID_RANKS=${HYBRID_RANKS:-2:4:8:16}    # x 4 threads = 8, 16, 32 and 64 cores
+for r in ${HYBRID_RANKS//:/ }; do
+  if [ $((r % HYBRID_NODES)) != 0 ]; then
+    echo "HYBRID_RANKS must be multiples of $HYBRID_NODES, so each node gets the same number of ranks" >&2
+    exit 1
+  fi
+done
+# cores the job holds on each node
 case $PLAN in
-  split)   SIZES=${SIZES:-6400:51200} ;;
+  hybrid|split) NODE_CORES=${NODE_CORES:-$HYBRID_NODE_CORES} ;;
+  *)            NODE_CORES=${NODE_CORES:-64} ;;
+esac
+NCU_METRICS=gpu__time_duration.sum,dram__bytes_read.sum,dram__bytes_write.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,sm__throughput.avg.pct_of_peak_sustained_elapsed
+# Every CPU plan (scaling, hybrid and split) uses the same sizes, so all CPU rows compare directly. The CPU stops at
+# 6400, the GPU keeps the large sizes where it pulls ahead, and its 100, 1600 and 6400 line up with the CPU.
+CPU_SIZES=100:1600:6400
+case $PLAN in
   gpu|ncu) SIZES=${SIZES:-100:400:1600:6400:25600:51200} ;;
-  *)       SIZES=${SIZES:-100:1600:6400} ;;
+  *)       SIZES=${SIZES:-$CPU_SIZES} ;;
 esac
 # checkpoints are made with every core the job holds, which is 16 on the GPU jobs
 SAVE_CORES=${SAVE_CORES:-${SLURM_CPUS_ON_NODE:-$NODE_CORES}}
@@ -31,19 +47,21 @@ configs() {
   case $PLAN in
     # ts_gpu picks each kernel's block count itself (gpu.cu), so there is one configuration per size
     gpu) echo "gpu 1 1" ;;
-    split) printf 'hybrid %s\n' "64 1" "16 4" "8 8" "2 32" "1 64" ;;
+    hybrid) for r in ${HYBRID_RANKS//:/ }; do echo "hybrid $r $HYBRID_THREADS"; done ;;
+    # all 64 cores of the two nodes, split five ways between ranks and threads
+    split) printf 'hybrid %s\n' "64 1" "16 4" "8 8" "4 16" "2 32" ;;
     *)
       echo "serial 1 1"
       for t in ${LADDER//:/ }; do echo "omp 1 $t"; done
-      for r in ${HYBRID_RANKS//:/ }; do echo "hybrid $r 8"; done
       ;;
   esac
 }
 
 # job steps must not read the loop's stdin, so --input=none. block:block packs each rank's cores in one socket where it can.
 # the first argument is the core count, a step only spans a second node when it needs more cores than one node has.
+# NODES overrides that, the hybrid runs set it so their ranks always spread over both nodes.
 step() {
-  local nodes=$(( ($1 + NODE_CORES - 1) / NODE_CORES ))
+  local nodes=${NODES:-$(( ($1 + NODE_CORES - 1) / NODE_CORES ))}
   shift
   "$SRUN" --input=none -N"$nodes" --distribution=block:block "$@"
 }
@@ -54,6 +72,13 @@ require_node_cores() {
     echo "the job must hold $NODE_CORES cores per node, use --ntasks-per-node $NODE_CORES" >&2
     exit 1
   fi
+  case $PLAN in
+    hybrid|split)
+      if [ "${SLURM_JOB_NUM_NODES:-1}" != "$HYBRID_NODES" ]; then
+        echo "the hybrid runs need $HYBRID_NODES nodes, use --nodes $HYBRID_NODES" >&2
+        exit 1
+      fi ;;
+  esac
 }
 if [ -z "${SMOKE:-}" ] && [ "$SRUN" = srun ] && [ "$ON_GPU" = 0 ]; then require_node_cores; fi
 
@@ -64,8 +89,10 @@ ln -sfn "$SNAP_STORE" snap
 echo "host $(hostname), $(grep -m1 'model name' /proc/cpuinfo 2>/dev/null || true)"
 echo "plan $PLAN, sizes $SIZES, $REPS repeats, $STEPS steps, versions $VERSIONS"
 if [ "$SRUN" = srun ] && [ "$ON_GPU" = 0 ]; then
-  step 64 -n1 -c64 --cpu-bind=cores,verbose true
-  step 32 -n4 -c8 --cpu-bind=cores,verbose true
+  case $PLAN in
+    hybrid|split) NODES=$HYBRID_NODES step $((HYBRID_NODES * NODE_CORES)) -n"$HYBRID_NODES" -c"$NODE_CORES" --cpu-bind=cores,verbose true ;;
+    *)            step "$NODE_CORES" -n1 -c"$NODE_CORES" --cpu-bind=cores,verbose true ;;
+  esac
 fi
 
 for pc in ${SIZES//:/ }; do
@@ -93,9 +120,11 @@ for pc in ${SIZES//:/ }; do
     cpus=$threads
     gpu_flag=()
     if [ "$bin" = gpu ]; then cpus=1; gpu_flag=(--gpus=1); fi
+    nodes=""
+    if [ "$bin" = hybrid ]; then nodes=$HYBRID_NODES; fi
     for rep in $(seq "$REPS"); do
       echo "== $bin ranks $ranks threads $threads perCell $pc repeat $rep"
-      OMP_NUM_THREADS=$cpus step $((ranks * cpus)) -n"$ranks" -c"$cpus" --cpu-bind=cores ${gpu_flag[@]+"${gpu_flag[@]}"} "./build/ts_$bin" time "$A" "$pc" "$START" "$STEPS"
+      NODES=$nodes OMP_NUM_THREADS=$cpus step $((ranks * cpus)) -n"$ranks" -c"$cpus" --cpu-bind=cores ${gpu_flag[@]+"${gpu_flag[@]}"} "./build/ts_$bin" time "$A" "$pc" "$START" "$STEPS"
     done
   done
 done

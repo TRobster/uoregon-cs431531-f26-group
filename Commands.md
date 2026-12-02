@@ -12,7 +12,7 @@ Talapas commands need the UO VPN.
 | `pixi run omp [flags]` | build if needed, run OpenMP with 4 threads locally |
 | `pixi run remote <serial\|omp\|hybrid\|gpu> [-- program flags]` | fast run on Talapas, about 3 seconds at the default size. Reserves a node on first use, then reuses it. Output streams to your terminal and nothing is saved. |
 | `pixi run batch <serial\|omp\|hybrid\|gpu> [slurm flags] [-- program flags]` | normal Slurm job. Waits, prints the output, and saves it in `results/<timestamp>/` with a `VERSION` file (the git commit) and an `ARGS` file (the program flags). |
-| `pixi run data` | the whole data workflow in one command. Submits `serial` (paper run for the viz data), `sweep`, `sweep-gpu` and `profile-gpu` one after another, waits, collects the files into `results/dataset-<timestamp>/` with a `MANIFEST.txt` (commit and job ids), then plots into its `plots/` folder. See Collecting all data. |
+| `pixi run data` | the whole data workflow in one command. Submits `serial` (paper run for the viz data), `sweep`, `sweep-hybrid`, `sweep-split`, `sweep-gpu` and `profile-gpu` one after another, waits, collects the files into `results/dataset-<timestamp>/` with a `MANIFEST.txt` (commit and job ids), then plots into its `plots/` folder. See Collecting all data. |
 | `pixi run plot` | redraw the plots of the newest `results/dataset-*` folder. Runs locally, needs no VPN. |
 
 ## Others
@@ -24,7 +24,9 @@ Talapas commands need the UO VPN.
 | `pixi run session` | state of your reserved node |
 | `pixi run session end` | release the reserved node |
 | `pixi run plot <timing.csv ...> [--ncu <ncu csv ...>] [--note TEXT]` | plot given files instead of the newest dataset. Figures go to a `plots/` folder next to the first input. Pass the cpu and gpu csv files together. |
-| `pixi run batch sweep [flags]` | strong scaling sweep for the CPU versions on one 64 core node. Writes `output/timing.csv`, which comes back in `results/<timestamp>/output/`. See Timing sweep. |
+| `pixi run batch sweep [flags]` | strong scaling sweep for serial and OpenMP on one 64 core node. Writes `output/timing.csv`, which comes back in `results/<timestamp>/output/`. See Timing sweep. |
+| `pixi run batch sweep-hybrid [flags]` | strong scaling sweep for the OpenMPI (hybrid) version on 2 nodes x 32 cores, at the same sizes as `sweep`. Writes `output/timing.csv`. See Timing sweep. |
+| `pixi run batch sweep-split [flags]` | the hybrid version at 64 cores (2 nodes x 32) split five ways between ranks and threads, at the same sizes as `sweep`. Writes `output/timing.csv`. See Timing sweep. |
 | `pixi run batch sweep-gpu [flags]` | the CUDA version at every size, on one A100 80GB PCIe. `gpu.cu` picks each kernel's block count, so there is one configuration per size. Writes `output/timing.csv`. |
 | `pixi run batch profile-gpu` | Nsight Compute (`ncu`) memory bandwidth of the three CUDA kernels at every size. Writes `output/ncu_pc<size>.csv`. |
 | `pixi run collect [--yes] [--allow-dirty]` | `data` without the plots |
@@ -85,24 +87,25 @@ pixi run batch gpu -- time 0.5 51200 25 100
 
 ## Timing sweep
 
-`slurm/sweep.sbatch` runs `scripts/sweep.sh` on one node with all 64 cores and all memory, so all CPU rows come from the same hardware. Each configuration runs 5 times at every size, with A = 0.5, 100 steps from the t = 25 checkpoint, and `OMP_PROC_BIND=close`.
+`slurm/sweep.sbatch` runs `scripts/sweep.sh` for serial and OpenMP on one node with all 64 cores and all memory. `slurm/sweep-hybrid.sbatch` runs the OpenMPI (hybrid) version on 2 nodes with 32 cores each, so every version tops out at 64 cores. A hybrid run always spreads its ranks evenly over both nodes. Each configuration runs 5 times at every size, with A = 0.5, 100 steps from the t = 25 checkpoint, and `OMP_PROC_BIND=close`.
 
 | Setting | Default |
 | --- | --- |
-| sizes (perCell) | 100, 1600, 6400 (51k, 819k and 3.3M particles). `sweep-gpu` and `profile-gpu` still use 100, 400, 1600, 6400, 25600, 51200 |
-| serial | 1 thread |
-| omp threads | 1, 2, 4, 8, 16, 32, 64 |
-| hybrid | 8 threads per rank, 1, 2, 4, 8 ranks (8 to 64 cores) |
+| sizes (perCell) | 100, 1600, 6400 (51k, 819k and 3.3M particles), the same for `sweep`, `sweep-hybrid` and `sweep-split`. `sweep-gpu` and `profile-gpu` use 100, 400, 1600, 6400, 25600, 51200, so 100, 1600 and 6400 compare with the CPU |
+| serial | 1 thread, one node |
+| omp threads | 1, 2, 4, 8, 16, 32, 64, one node |
+| hybrid | 2 nodes x 32 cores, 4 threads per rank, 2, 4, 8, 16 ranks (8 to 64 cores, half the ranks on each node). Set with `HYBRID_RANKS`, `HYBRID_THREADS`, `HYBRID_NODES`, `HYBRID_NODE_CORES` |
 
 The script reads these variables, pass them with `--export=ALL,...` (separate sizes with colons):
 
 ```
 pixi run batch sweep --detach
 pixi run batch sweep --export=ALL,SIZES=100:6400,REPS=1 --time 00:20:00
-pixi run batch sweep --export=ALL,PLAN=split --detach
+pixi run batch sweep-hybrid --detach
+pixi run batch sweep-split --detach
 ```
 
-`PLAN=split` compares ranks x threads at 64 cores on one node (64x1, 16x4, 8x8, 2x32, 1x64) at sizes 6400 and 51200. Checkpoints are made once with all the job's cores and kept in `~/twostream-snap` on Talapas (about 1.4 GB once the GPU sizes are there too). A GPU job makes any it is missing itself. At the end the script checks that every row has the same energies as the first row of its size.
+`sweep-split` (`slurm/sweep-split.sbatch`, which sets `PLAN=split`) compares ranks x threads at 64 cores on the same 2 nodes x 32 cores (64x1, 16x4, 8x8, 4x16, 2x32) at the same sizes, repeats and steps as `sweep`. Checkpoints are made once with all the job's cores and kept in `~/twostream-snap` on Talapas (about 1.4 GB once the GPU sizes are there too). A GPU job makes any it is missing itself. At the end the script checks that every row has the same energies as the first row of its size.
 
 ## Visualization data
 
@@ -112,12 +115,12 @@ Every paper run (`serial`, `omp`, `hybrid`) writes the phase space and field sna
 
 `pixi run data` is the one command for the final numbers. It needs the VPN and a clean git tree (commit first, or `pixi run collect --allow-dirty` for a trial). It asks before it submits.
 
-1. Submits `serial`, `sweep`, `sweep-gpu`, `profile-gpu` as a Slurm chain (`--dependency=afterok`). They share the checkpoints in `~/twostream-snap`, so they never run together. A failed job cancels the rest.
+1. Submits `serial`, `sweep`, `sweep-hybrid`, `sweep-split`, `sweep-gpu`, `profile-gpu` as a Slurm chain (`--dependency=afterok`). They share the checkpoints in `~/twostream-snap`, so they never run together. A failed job cancels the rest.
 2. Waits and downloads each job into `results/<timestamp>/`.
-3. Copies the files into `results/dataset-<timestamp>/`: `timing_cpu.csv`, `timing_gpu.csv`, `ncu_pc<size>.csv`, `MANIFEST.txt`, and the folder `viz-paper/` (phase and field CSVs for the visualization).
+3. Copies the files into `results/dataset-<timestamp>/`: `timing_cpu.csv` (serial and OpenMP), `timing_hybrid.csv`, `timing_gpu.csv`, `split_cpu.csv` (the ranks x threads rows, kept out of the plots so they do not mix into the scaling figures), `ncu_pc<size>.csv`, `MANIFEST.txt`, and the folder `viz-paper/` (phase and field CSVs for the visualization).
 4. Plots them into `results/dataset-<timestamp>/plots/`.
 
-Ctrl-C is safe. Run `pixi run data` again to resume (state is in `.talapas-collect`). `pixi run plot` redraws the plots of the newest dataset without the cluster, for example after you change the plot code. Total time is up to about 3 hours. `results/` is not in git, so keep the dataset folder or rerun the command at the commit in `MANIFEST.txt`.
+Ctrl-C is safe. Run `pixi run data` again to resume (state is in `.talapas-collect`). `pixi run plot` redraws the plots of the newest dataset without the cluster, for example after you change the plot code. Total time is up to about 4.5 hours (the sum of the job time limits), usually much less. `results/` is not in git, so keep the dataset folder or rerun the command at the commit in `MANIFEST.txt`.
 
 ## Notes
 
