@@ -78,6 +78,7 @@ static void run(const Version &v, const Setup &setup)
         cout << "step       t         KE           FE           total        momentum     max|E|" << endl;
     }
 
+    if (v.attach) v.attach(gnarl, plasma);
     v.deposit(gnarl, plasma, total);
     gnarl.fieldSolve();
     writeSnapshot(v, "phase_" + tag(A, 0) + ".csv", plasma, total);

@@ -4,6 +4,7 @@ import io
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -15,12 +16,15 @@ ROOT = Path(__file__).resolve().parent.parent
 HOST = os.environ.get("TALAPAS_HOST", "login.talapas.uoregon.edu")
 STATE = ROOT / ".talapas-last"
 SESSION = ROOT / ".talapas-session"
+COLLECT_STATE = ROOT / ".talapas-collect"
 ACCOUNT = "cis431_531"
 SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "LogLevel=ERROR"]
 TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY",
             "NODE_FAIL", "PREEMPTED", "BOOT_FAIL", "DEADLINE"}
 LF_ONLY = {".sh", ".sbatch"}
 TARGETS = ("serial", "omp", "hybrid", "gpu")
+BATCH_TARGETS = TARGETS + ("sweep", "sweep-gpu", "profile-gpu")
+COLLECT_TARGETS = ("sweep", "sweep-gpu", "profile-gpu")
 
 
 def say(msg, **kw):
@@ -105,7 +109,7 @@ def wait_for_job(job):
         time.sleep(10)
 
 
-def show_output(stamp, job):
+def fetch_results(stamp):
     dest = ROOT / "results" / stamp
     dest.mkdir(parents=True, exist_ok=True)
     files = "VERSION build.log slurm-*.out output"
@@ -118,6 +122,11 @@ def show_output(stamp, job):
         except TypeError:
             tar.extractall(dest)
     say(f"results in results/{stamp}/")
+    return dest
+
+
+def show_output(stamp, job):
+    dest = fetch_results(stamp)
     say("program output:")
     out = dest / f"slurm-{job}.out"
     print(out.read_text() if out.exists() else "(no output file)")
@@ -182,7 +191,7 @@ def cmd_remote(target):
     run_in_session(target, start_session(gpu), gpu)
 
 
-def cmd_batch(target, detach, extra):
+def submit(target, extra):
     check_connection()
     stamp = time.strftime("%Y%m%d-%H%M%S")
     version = git_version()
@@ -204,6 +213,11 @@ def cmd_batch(target, detach, extra):
         die(f"unexpected sbatch output: {r.stdout.decode()!r}")
 
     STATE.write_text(f"{stamp} {job} {target}\n")
+    return stamp, job, version
+
+
+def cmd_batch(target, detach, extra):
+    stamp, job, _ = submit(target, extra)
     if detach:
         say(f"submitted job {job}. Check on it with: pixi run results")
         return
@@ -212,6 +226,76 @@ def cmd_batch(target, detach, extra):
     show_output(stamp, job)
     if final != "COMPLETED":
         die(f"job ended as {final}")
+
+
+def abandon_collect(jobs):
+    if jobs:
+        ssh("scancel " + " ".join(job for _, _, job, _ in jobs))
+    COLLECT_STATE.unlink(missing_ok=True)
+
+
+def read_collect():
+    return [tuple(line.split()) for line in COLLECT_STATE.read_text().splitlines()]
+
+
+def submit_collect():
+    jobs = []
+    try:
+        for target in COLLECT_TARGETS:
+            # one job at a time, they share the checkpoints in ~/twostream-snap
+            extra = [f"--dependency=afterok:{jobs[-1][2]}"] if jobs else []
+            stamp, job, version = submit(target, extra)
+            jobs.append((target, stamp, job, version))
+            COLLECT_STATE.write_text("".join(" ".join(j) + "\n" for j in jobs))
+    except BaseException:
+        abandon_collect(jobs)
+        raise
+    return jobs
+
+
+def build_dataset(jobs):
+    stamps = {target: stamp for target, stamp, _, _ in jobs}
+    out = {target: ROOT / "results" / stamp / "output" for target, stamp in stamps.items()}
+    dest = ROOT / "results" / f"dataset-{jobs[0][1]}"
+    dest.mkdir(parents=True, exist_ok=True)
+    pairs = [(out["sweep"] / "timing.csv", "timing_cpu.csv"), (out["sweep-gpu"] / "timing.csv", "timing_gpu.csv")]
+    pairs += [(f, f.name) for f in sorted(out["profile-gpu"].glob("ncu_pc*.csv"))]
+    for src, name in pairs:
+        if not src.is_file():
+            die(f"missing {src}")
+        shutil.copyfile(src, dest / name)
+    lines = [f"commit: {jobs[0][3]}", "rerun: pixi run data", "",
+             "target       folder               slurm job"]
+    lines += [f"{target:<12} {stamp:<20} {job}" for target, stamp, job, _ in jobs]
+    lines += ["", "settings: slurm/<target>.sbatch and scripts/sweep.sh at that commit"]
+    (dest / "MANIFEST.txt").write_text("\n".join(lines) + "\n")
+    say(f"dataset in {dest.relative_to(ROOT)}/")
+
+
+def cmd_collect(yes, allow_dirty):
+    if COLLECT_STATE.exists():
+        jobs = read_collect()
+        say(f"resuming the collection started earlier ({len(jobs)} jobs). To discard it, delete {COLLECT_STATE.name} and scancel the jobs")
+    else:
+        version = git_version()
+        if version.endswith("-dirty") and not allow_dirty:
+            die("uncommitted changes, so the data could not be reproduced from a commit. Commit first, or pass --allow-dirty")
+        say("this submits, one after another: sweep (a whole 128 core node, up to 2 h), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
+        if not yes and input("[remote] submit on the shared class allocation? [y/N] ").strip().lower() != "y":
+            die("not submitted")
+        jobs = submit_collect()
+        say(f"submitted {len(jobs)} jobs (Ctrl-C is safe, run the same command again to resume)", flush=True)
+
+    for i, (target, stamp, job, _) in enumerate(jobs):
+        final = wait_for_job(job)
+        fetch_results(stamp)
+        if final != "COMPLETED":
+            abandon_collect(jobs[i + 1:])
+            die(f"{target} job {job} ended as {final}, see results/{stamp}/slurm-{job}.out")
+    if len({v for _, _, _, v in jobs}) != 1:
+        die(f"the jobs ran from different versions: {sorted({v for _, _, _, v in jobs})}")
+    build_dataset(jobs)
+    COLLECT_STATE.unlink()
 
 
 def cmd_results():
@@ -284,11 +368,14 @@ def main():
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("remote").add_argument("target", choices=TARGETS)
     batch = sub.add_parser("batch")
-    batch.add_argument("target", choices=TARGETS)
+    batch.add_argument("target", choices=BATCH_TARGETS)
     batch.add_argument("--detach", action="store_true")
     sub.add_parser("session").add_argument("action", nargs="?", default="status", choices=["status", "end"])
     sub.add_parser("results")
     sub.add_parser("setup")
+    collect = sub.add_parser("collect")
+    collect.add_argument("--yes", action="store_true")
+    collect.add_argument("--allow-dirty", action="store_true")
     args, extra = parser.parse_known_args()
 
     if extra and args.cmd != "batch":
@@ -301,6 +388,8 @@ def main():
         cmd_session(args.action)
     elif args.cmd == "results":
         cmd_results()
+    elif args.cmd == "collect":
+        cmd_collect(args.yes, args.allow_dirty)
     else:
         cmd_setup()
 

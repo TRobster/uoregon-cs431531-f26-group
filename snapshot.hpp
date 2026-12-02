@@ -191,6 +191,15 @@ inline void checkKernels(const Version &v, const SnapHeader &h, const Grid &g, c
     closeTo("momentum from measure", e.momentum, h.energy.momentum);
 }
 
+inline void makeDir(const char *name)
+{
+#ifdef _WIN32
+    _mkdir(name);
+#else
+    mkdir(name, 0755);
+#endif
+}
+
 inline double wallTime()
 {
     return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count();
@@ -224,12 +233,8 @@ inline void runSteps(const Version &v, SnapHeader &h, Grid &g, vector<Particle> 
 
 inline void saveSnapshots(const Version &v, const Setup &setup)
 {
-    if (v.ranks > 1) throw runtime_error("save needs a single process, use ts_serial or ts_omp");
-#ifdef _WIN32
-    _mkdir(SNAP_DIR);
-#else
-    mkdir(SNAP_DIR, 0755);
-#endif
+    if (v.ranks > 1 || v.attach) throw runtime_error("save needs a single process on the host, use ts_serial or ts_omp");
+    makeDir(SNAP_DIR);
 
     // never replace a checkpoint by accident, earlier timings may depend on it
     for (int step : { 0, SNAP_STEP })
@@ -256,6 +261,24 @@ inline void saveSnapshots(const Version &v, const Setup &setup)
     saveState(snapName(setup, SNAP_STEP), h, gnarl, plasma);
 }
 
+const char *const TIMING_FILE = "output/timing.csv";
+
+inline void appendTiming(const Version &v, const Setup &setup, const SnapHeader &h, int start, int steps, const double times[4], double loop)
+{
+    makeDir("output");
+    const char *override = getenv("TS_TIMING_FILE");
+    string path = override ? override : TIMING_FILE;
+    bool fresh = !ifstream(path);
+    ofstream f(path, ios::app);
+    if (!f) throw runtime_error("could not write " + path);
+    if (fresh) f << "version,threads,ranks,A,perCell,particles,t_start,steps,push_ms,deposit_ms,solve_ms,measure_ms,loop_s,mupdates_per_s,ke,fe,momentum\n";
+    f << v.name << "," << v.threads << "," << v.ranks << "," << setup.A << "," << setup.perCell << "," << h.total << ","
+      << start * DT << "," << steps;
+    for (int i = 0; i < 4; i++) f << "," << 1e3 * times[i] / steps;
+    f << "," << loop << "," << h.total * steps / loop / 1e6 << setprecision(12) << "," << h.energy.kinetic << ","
+      << h.energy.field << "," << h.energy.momentum << "\n";
+}
+
 // with MPI the times are from rank 0, and deposit and measure include the MPI sums
 inline void timeSnapshot(const Version &v, const Setup &setup, int start, int steps)
 {
@@ -266,6 +289,7 @@ inline void timeSnapshot(const Version &v, const Setup &setup, int start, int st
     double before = wallTime();
     SnapHeader h = loadState(name, snapHeader(gnarl, setup, start), gnarl, plasma, v.rank, v.ranks);
     double loading = wallTime() - before;
+    if (v.attach) v.attach(gnarl, plasma);
     checkKernels(v, h, gnarl, plasma);
 
     double times[4] = { 0.0, 0.0, 0.0, 0.0 };
@@ -284,6 +308,7 @@ inline void timeSnapshot(const Version &v, const Setup &setup, int start, int st
     }
     cout << setw(8) << "loop" << setw(12) << 1e3 * loop / steps << " ms/step, " << loop << " s in total" << endl;
     cout << h.total * steps / loop / 1e6 << " million particle updates/s" << endl;
+    appendTiming(v, setup, h, start, steps, times, loop);
 
     // compare these between versions, they should agree to about 10 digits
     cout << setprecision(12) << "KE " << h.energy.kinetic << ", FE " << h.energy.field

@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     MPI_Comm_size(MPI_COMM_WORLD, &numRanks);
 
     if (myRank == 0) cout << "ranks " << numRanks << ", omp threads " << omp_get_max_threads() << "\n" << endl;
-    Version v = { threadedPush, deposit, measureAll, gatherAll, myRank, numRanks };
+    Version v = { threadedPush, deposit, measureAll, gatherAll, myRank, numRanks, "hybrid", omp_get_max_threads() };
     if (argc == 1) runPaper(v);
     else if (snapshotCommand(v, argc, argv) != 0) MPI_Abort(MPI_COMM_WORLD, 1);
 

@@ -1,0 +1,470 @@
+#!/usr/bin/env python3
+import argparse
+import csv
+import re
+import statistics
+import sys
+import textwrap
+from collections import defaultdict
+from pathlib import Path
+
+import matplotlib
+import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.ticker import FuncFormatter
+
+STYLE = {"serial": ("D", "none"), "omp": ("o", "-"), "hybrid": ("s", "--"), "gpu": ("^", "-.")}
+NAME = {"serial": "serial", "omp": "OpenMP", "hybrid": "hybrid MPI + OpenMP", "gpu": "GPU (CUDA)"}
+METHOD_COLOR = {"serial": "black", "omp": "tab:blue", "hybrid": "tab:orange", "gpu": "tab:green"}
+PARTS = ("push_ms", "deposit_ms", "solve_ms", "measure_ms")
+PART_NAME = {"push_ms": "push (move particles)", "deposit_ms": "deposit (charge onto grid)",
+             "solve_ms": "solve (field)", "measure_ms": "measure (energy sums)"}
+KERNEL_COLOR = {"push": "tab:blue", "deposit": "tab:orange", "measure": "tab:red"}
+NCU_COLUMNS = ["gpu__time_duration.sum", "dram__bytes_read.sum", "dram__bytes_write.sum", "dram__throughput.avg.pct_of_peak_sustained_elapsed"]
+NCU_UNITS = ["ns", "byte", "byte", "%"]
+INT_COLUMNS = ("threads", "ranks", "perCell", "particles", "steps")
+BLOCK_THREADS = 256
+PAPER_CELLS = 512
+
+
+def load(path):
+    rows = []
+    with open(path, newline="") as f:
+        for raw in csv.DictReader(f):
+            row = {k: v if k == "version" else float(v) for k, v in raw.items()}
+            for k in INT_COLUMNS:
+                row[k] = int(row[k])
+            if row["version"] == "gpu":
+                row["threads"] = min(row["threads"], -(-row["particles"] // BLOCK_THREADS))
+            row["p"] = row["threads"] if row["version"] == "gpu" else row["threads"] * row["ranks"]
+            rows.append(row)
+    return rows
+
+
+def load_ncu(path):
+    table = list(csv.reader(line for line in open(path) if not line.startswith("==")))
+    head, units, data = table[0], table[1], table[2:]
+    idx = {name: i for i, name in enumerate(head)}
+    found = [units[idx[name]] for name in NCU_COLUMNS]
+    if found != NCU_UNITS:
+        sys.exit(f"{path}: unexpected units {found}")
+    size = int(re.search(r"pc(\d+)", path).group(1))
+    rows = []
+    for r in data:
+        ns, read, write, pct = (float(r[idx[name]].replace(",", "")) for name in NCU_COLUMNS)
+        kernel = r[idx["Kernel Name"]].split("(")[0].replace("Kernel", "")
+        rows.append({"perCell": size, "kernel": kernel, "gbps": (read + write) / ns, "pct": pct})
+    return rows
+
+
+def check_energies(rows):
+    first = {}
+    for r in rows:
+        ref = first.setdefault(r["perCell"], r)
+        for name in ("ke", "fe", "momentum"):
+            if abs(r[name] - ref[name]) > 1e-9 * max(1.0, abs(ref[name])):
+                print(f"warning: {r['version']} p={r['p']} perCell={r['perCell']} {name} differs from {ref['version']}: "
+                      f"{r[name]} against {ref[name]}", file=sys.stderr)
+
+
+def spread(out, name, values, scale=1.0):
+    out[name] = scale * statistics.median(values)
+    out[name + "_min"] = scale * min(values)
+    out[name + "_max"] = scale * max(values)
+
+
+def group(rows):
+    repeats = defaultdict(list)
+    for r in rows:
+        repeats[(r["version"], r["ranks"], r["threads"], r["perCell"])].append(r)
+    cells = {}
+    for key, rs in repeats.items():
+        cell = {"version": key[0], "p": rs[0]["p"], "perCell": key[3], "particles": rs[0]["particles"], "repeats": len(rs)}
+        spread(cell, "loop", [r["loop_s"] for r in rs])
+        spread(cell, "ms", [r["loop_s"] for r in rs], 1e3 / rs[0]["steps"])
+        spread(cell, "mups", [r["mupdates_per_s"] for r in rs])
+        for part in PARTS:
+            cell[part] = statistics.median(r[part] for r in rs)
+        cells[key] = cell
+    return cells
+
+
+def add_speedup(cells):
+    base = {c["perCell"]: c["loop"] for c in cells.values() if c["version"] == "serial"}
+    for c in cells.values():
+        t = base.get(c["perCell"])
+        if t is None:
+            print(f"no serial row for perCell {c['perCell']}, speedup skipped", file=sys.stderr)
+            continue
+        c["speedup"], c["speedup_min"], c["speedup_max"] = t / c["loop"], t / c["loop_max"], t / c["loop_min"]
+        c["efficiency"], c["efficiency_min"], c["efficiency_max"] = (c["speedup" + s] / c["p"] for s in ("", "_min", "_max"))
+
+
+def select(cells, version, size=None, p=None, field=None, key="p"):
+    chosen = [c for c in cells.values() if c["version"] == version and (size is None or c["perCell"] == size)
+              and (p is None or c["p"] == p) and (field is None or field in c)]
+    return sorted(chosen, key=lambda c: c[key])
+
+
+def core_counts(cells, version):
+    return sorted({c["p"] for c in cells.values() if c["version"] == version})
+
+
+def cores(p):
+    return f"{p} core" if p == 1 else f"{p} cores"
+
+
+def human(n):
+    return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k"
+
+
+def finish(fig, head, note, path):
+    width = int(fig.get_figwidth() * 8.5)
+    lines = [textwrap.fill(line, width) for line in note.split("\n")] if note else []
+    fig.suptitle("\n".join([head] + lines), fontsize=11)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def log_y(ax, base=10):
+    ax.set_yscale("log", base=base)
+    if base == 2:
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+
+
+def errorbars(ax, pts, field, color):
+    if any(c["repeats"] > 1 for c in pts):
+        y = [c[field] for c in pts]
+        ax.errorbar([c["p"] for c in pts], y, yerr=[[v - c[field + "_min"] for v, c in zip(y, pts)],
+                                                    [c[field + "_max"] - v for v, c in zip(y, pts)]],
+                    fmt="none", ecolor=color, capsize=2, alpha=0.6)
+
+
+def size_axis(ax, particles, sizes):
+    ax.set_xscale("log")
+    ax.set_xticks([particles[s] for s in sizes])
+    ax.set_xticklabels([human(particles[s]) for s in sizes])
+    ax.minorticks_off()
+    ax.set_xlabel("particles (particles per cell x 512 cells)")
+    ax.grid(True, alpha=0.3)
+
+
+def facet_grid(rows, sizes, particles, xticks, xlabel, row_height, draw):
+    """one column per problem size and one row per metric, rows are (field, ylabel, log base or 0 for linear)"""
+    fig, axes = plt.subplots(len(rows), len(sizes), figsize=(max(3.6 * len(sizes) + 1, 10), row_height * len(rows) + 1),
+                             constrained_layout=True, sharex=True, sharey="row", squeeze=False)
+    for r, (field, ylabel, base) in enumerate(rows):
+        for col, size in enumerate(sizes):
+            ax = axes[r][col]
+            draw(ax, field, size)
+            if base:
+                log_y(ax, base)
+            else:
+                ax.set_ylim(0, 1.1)
+            ax.set_xscale("log", base=2)
+            ax.set_xticks(xticks)
+            ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{int(v)}"))
+            ax.tick_params(axis="x", labelsize=7)
+            ax.minorticks_off()
+            ax.grid(True, alpha=0.3)
+            if r == 0:
+                ax.set_title(f"{human(particles[size])} particles")
+            if col == 0:
+                ax.set_ylabel(ylabel)
+            if r == len(rows) - 1:
+                ax.set_xlabel(xlabel)
+    return fig
+
+
+def metrics_figure(cells, sizes, particles, versions, note, path):
+    ps = sorted({c["p"] for c in cells.values() if c["version"] != "gpu"})
+    rows = (("speedup", "speedup over serial", 2),
+            ("efficiency", "parallel efficiency (speedup / p)", 0),
+            ("mups", "million particle updates / s", 10),
+            ("ms", "ms per step", 10))
+
+    def draw(ax, field, size):
+        for v in versions:
+            pts = select(cells, v, size=size, field=field)
+            if not pts:
+                continue
+            if v == "gpu":
+                if field != "efficiency":
+                    ax.axhline(pts[0][field], color=METHOD_COLOR[v], linestyle=STYLE[v][1], linewidth=1.8)
+                continue
+            marker, line = STYLE[v]
+            ax.plot([c["p"] for c in pts], [c[field] for c in pts], marker=marker,
+                    linestyle=line if len(pts) > 1 else "none", color=METHOD_COLOR[v], markersize=6)
+            errorbars(ax, pts, field, METHOD_COLOR[v])
+        serial = select(cells, "serial", size=size)
+        if field == "speedup":
+            ax.plot([ps[0], ps[-1]], [ps[0], ps[-1]], color="gray", linestyle=":")
+        elif field == "efficiency":
+            ax.axhline(1.0, color="gray", linestyle=":")
+        elif field == "ms" and serial:
+            ax.plot(ps, [serial[0]["ms"] / p for p in ps], color="gray", linestyle=":")
+
+    fig = facet_grid(rows, sizes, particles, ps, "cores p (ranks x threads)", 3.1, draw)
+    handles = [Line2D([], [], color=METHOD_COLOR[v], marker="" if v == "gpu" else STYLE[v][0],
+                      linestyle="none" if v == "serial" else STYLE[v][1], label=NAME[v]) for v in versions]
+    handles.append(Line2D([], [], color="gray", linestyle=":", label="ideal (speedup = p, efficiency = 1, time = serial time / p)"))
+    fig.legend(handles=handles, loc="outside lower center", ncols=3, fontsize=9)
+    finish(fig, "Strong scaling", note, path)
+
+
+def size_figure(cells, sizes, particles, versions, note, path):
+    cpu = [v for v in ("omp", "hybrid") if v in versions]
+    pfix = max(set.intersection(*(set(core_counts(cells, v)) for v in cpu))) if cpu else 1
+
+    fig, ((a, b), (c, d)) = plt.subplots(2, 2, figsize=(13, 9.5), constrained_layout=True)
+    for v in versions:
+        p = 1 if v == "serial" else pfix
+        pts = select(cells, v, p=None if v == "gpu" else p, field="speedup", key="particles")
+        if not pts:
+            continue
+        label = {"serial": "serial, 1 core", "gpu": NAME["gpu"]}.get(v, f"{NAME[v]}, {cores(p)}")
+        for ax, field in ((a, "speedup"), (b, "mups")):
+            ax.plot([pt["particles"] for pt in pts], [pt[field] for pt in pts], marker=STYLE[v][0],
+                    linestyle="--" if v == "hybrid" else "-", markersize=7, color=METHOD_COLOR[v], label=label)
+    log_y(a, 2)
+    a.set_ylabel("speedup over serial")
+    a.set_title(f"Speedup against problem size, CPU versions at {pfix} cores")
+    log_y(b)
+    b.set_ylabel("million particle updates / s")
+    b.set_title("Throughput against problem size")
+    for ax in (a, b):
+        size_axis(ax, particles, sizes)
+        ax.legend(fontsize=8)
+
+    for ax, v in ((c, "omp"), (d, "hybrid")):
+        ps = core_counts(cells, v)
+        for i, p in enumerate(ps):
+            pts = select(cells, v, p=p, field="speedup", key="particles")
+            if pts:
+                ax.plot([pt["particles"] for pt in pts], [pt["speedup"] for pt in pts], marker=STYLE[v][0],
+                        color=plt.get_cmap("plasma")(i / max(1, len(ps) - 1) * 0.85), label=f"{p}")
+        log_y(ax, 2)
+        ax.set_ylabel("speedup over serial")
+        ax.set_title(f"{NAME[v]}: speedup against problem size, one line per core count")
+        size_axis(ax, particles, sizes)
+        ax.legend(fontsize=8, title="cores p")
+    finish(fig, "Problem size on the x axis", note, path)
+
+
+def all_figure(cells, sizes, particles, versions, note, path):
+    maps = {"omp": "Blues", "hybrid": "Oranges"}
+    fig, axes = plt.subplots(1, 2, figsize=(17, 7), constrained_layout=True)
+    for ax, field, ylabel in ((axes[0], "speedup", "speedup over serial"), (axes[1], "mups", "million particle updates / s")):
+        for v in versions:
+            ps = core_counts(cells, v)
+            for i, p in enumerate(ps):
+                pts = select(cells, v, p=p, field=field, key="particles")
+                if not pts:
+                    continue
+                single = v in ("serial", "gpu")
+                color = METHOD_COLOR[v] if single else plt.get_cmap(maps[v])(0.35 + 0.65 * i / max(1, len(ps) - 1))
+                label = NAME[v] if single else f"{NAME[v]}, {cores(p)}"
+                ax.plot([c["particles"] for c in pts], [c[field] for c in pts], marker=STYLE[v][0],
+                        linestyle="--" if v == "hybrid" else "-", color=color, markersize=6, linewidth=1.8, label=label)
+        log_y(ax, 2 if field == "speedup" else 10)
+        ax.set_ylabel(ylabel)
+        size_axis(ax, particles, sizes)
+    axes[0].set_title("Speedup over serial")
+    axes[1].set_title("Particle throughput")
+    axes[1].legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5), title="version, cores p", ncols=1)
+    finish(fig, "All versions and core counts against problem size", note, path)
+
+
+def surface_figure(cells, sizes, particles, versions, note, path):
+    kinds = [v for v in ("omp", "hybrid") if v in versions]
+    fig = plt.figure(figsize=(8.5 * len(kinds), 7.5))
+    for i, v in enumerate(kinds):
+        ax = fig.add_subplot(1, len(kinds), i + 1, projection="3d")
+        ps = core_counts(cells, v)
+        xs, ys = np.log2(ps), np.log2(sizes)
+        X, Y = np.meshgrid(xs, ys)
+        Z = np.full(X.shape, np.nan)
+        E = np.full(X.shape, np.nan)
+        for r, size in enumerate(sizes):
+            for k, p in enumerate(ps):
+                found = select(cells, v, size=size, p=p, field="speedup")
+                if found:
+                    Z[r, k] = np.log2(found[0]["speedup"])
+                    E[r, k] = found[0]["efficiency"]
+        ax.plot_surface(X, Y, X, color="gray", alpha=0.15, linewidth=0)
+        ax.plot_wireframe(X, Y, Z, color="black", linewidth=0.8, alpha=0.7)
+        sc = ax.scatter(X.ravel(), Y.ravel(), Z.ravel(), c=E.ravel(), cmap="RdYlGn", vmin=0, vmax=1, s=45, depthshade=False)
+        bottom, top = int(np.floor(min(0, np.nanmin(Z)))), int(np.ceil(np.nanmax([np.nanmax(Z), xs[-1]])))
+        ax.set_xticks(xs)
+        ax.set_xticklabels([str(p) for p in ps])
+        ax.set_yticks(ys)
+        ax.set_yticklabels([human(particles[s]) for s in sizes])
+        ax.set_zlim(min(0, np.nanmin(Z)), top)
+        ax.set_zticks(range(bottom, top + 1))
+        ax.set_zticklabels([f"{2.0 ** k:g}" for k in range(bottom, top + 1)])
+        ax.set_xlabel("cores p (ranks x threads)")
+        ax.set_ylabel("particles")
+        ax.set_zlabel("speedup over serial")
+        ax.set_title(f"{NAME[v]}: measured (dots) against ideal (gray plane, speedup = p)")
+        ax.view_init(elev=24, azim=-58)
+        fig.colorbar(sc, ax=ax, shrink=0.6, pad=0.08, label="parallel efficiency (speedup / p)")
+    finish(fig, "Speedup surface", note, path)
+
+
+def gpu_figure(gpu_cells, sizes, particles, note, path):
+    rows = (("speedup", "speedup over serial", 2), ("mups", "million particle updates / s", 10), ("ms", "ms per step", 10))
+    blocks = sorted({c["p"] for c in gpu_cells.values() if c["p"] & (c["p"] - 1) == 0})
+
+    def draw(ax, field, size):
+        pts = select(gpu_cells, "gpu", size=size, field=field)
+        if not pts:
+            return
+        ax.plot([c["p"] for c in pts], [c[field] for c in pts], marker="^", color=METHOD_COLOR["gpu"], linewidth=1.8)
+        errorbars(ax, pts, field, METHOD_COLOR["gpu"])
+        best = min(pts, key=lambda c: c["ms"])
+        ax.plot([best["p"]], [best[field]], marker="*", color="black", markersize=13, linestyle="none")
+
+    fig = facet_grid(rows, sizes, particles, blocks,
+                     f"thread blocks of {BLOCK_THREADS} threads, capped at one per {BLOCK_THREADS} particles", 3.0, draw)
+    handles = [Line2D([], [], color=METHOD_COLOR["gpu"], marker="^", label="GPU (CUDA)"),
+               Line2D([], [], color="black", marker="*", linestyle="none", markersize=11,
+                      label="fastest launch, the value used in the other figures")]
+    fig.legend(handles=handles, loc="outside lower center", ncols=2, fontsize=9)
+    finish(fig, "GPU: effect of the number of thread blocks", note, path)
+
+
+def pick(configs, n=4):
+    configs = sorted(configs, key=lambda c: c["p"])
+    if len(configs) <= n:
+        return configs
+    return [configs[i] for i in sorted({round(k * (len(configs) - 1) / (n - 1)) for k in range(n)})]
+
+
+def breakdown_figure(cells, gpu_cells, sizes, particles, note, path):
+    cols = min(3, len(sizes))
+    nrows = (len(sizes) + cols - 1) // cols
+    fig, axes = plt.subplots(nrows, cols, figsize=(5.5 * cols, 4.5 * nrows), constrained_layout=True, squeeze=False)
+    order = {"serial": 0, "omp": 1, "hybrid": 2, "gpu": 3}
+    palette = dict(zip(PARTS, ["tab:blue", "tab:orange", "tab:green", "tab:red"]))
+    for ax, size in zip(axes.flat, sizes):
+        gpus = pick([c for c in gpu_cells.values() if c["perCell"] == size])
+        cpus = [c for c in cells.values() if c["perCell"] == size and c["version"] != "gpu"]
+        cs = sorted(cpus + gpus, key=lambda c: (order[c["version"]], c["p"]))
+        totals = [sum(c[part] for part in PARTS) for c in cs]
+        bottom = [0.0] * len(cs)
+        for part in PARTS:
+            share = [100.0 * c[part] / t for c, t in zip(cs, totals)]
+            ax.bar(range(len(cs)), share, bottom=bottom, color=palette[part], label=PART_NAME[part])
+            bottom = [b + v for b, v in zip(bottom, share)]
+        for i, t in enumerate(totals):
+            ax.text(i, 101, f"{t:.3g} ms", ha="center", va="bottom", fontsize=7)
+        ax.set_ylim(0, 112)
+        ax.set_xticks(range(len(cs)))
+        ax.set_xticklabels([f"gpu\n{c['p']} blocks" if c["version"] == "gpu" else f"{c['version']}\np={c['p']}" for c in cs], fontsize=7)
+        ax.set_ylabel("share of the step (%), total ms per step on top")
+        ax.set_title(f"{human(particles[size])} particles")
+        ax.grid(True, axis="y", alpha=0.3)
+    for ax in list(axes.flat)[len(sizes):]:
+        ax.set_visible(False)
+    axes.flat[0].legend(fontsize=8)
+    finish(fig, "Where the time goes in one step", note, path)
+
+
+def bandwidth_figure(ncu, note, path):
+    sizes = sorted({r["perCell"] for r in ncu})
+    kernels = [k for k in KERNEL_COLOR if any(r["kernel"] == k for r in ncu)]
+    peak = statistics.median(r["gbps"] / (r["pct"] / 100.0) for r in ncu if r["pct"] > 5)
+    fig, (a, b) = plt.subplots(2, 1, figsize=(max(2.0 * len(sizes) + 3, 9), 9), constrained_layout=True, sharex=True)
+    width = 0.8 / len(kernels)
+    for k, kernel in enumerate(kernels):
+        xs = [i + (k - (len(kernels) - 1) / 2) * width for i in range(len(sizes))]
+        for ax, field in ((a, "gbps"), (b, "pct")):
+            vals = [statistics.mean(r[field] for r in ncu if r["perCell"] == size and r["kernel"] == kernel) for size in sizes]
+            ax.bar(xs, vals, width, color=KERNEL_COLOR[kernel], label=kernel)
+    a.axhline(peak, color="black", linestyle=":")
+    a.set_ylim(0, peak * 1.3)
+    a.text(len(sizes) - 0.5, peak, f" peak about {peak:.0f} GB/s", va="bottom", ha="right", fontsize=8)
+    b.axhline(100, color="black", linestyle=":")
+    a.set_ylabel("DRAM traffic / kernel time (GB/s)")
+    b.set_ylabel("DRAM throughput, share of peak (%)")
+    b.set_xticks(range(len(sizes)))
+    b.set_xticklabels([human(size * PAPER_CELLS) + " particles" for size in sizes])
+    a.set_title("Achieved memory bandwidth per CUDA kernel")
+    b.set_title("Share of the peak memory bandwidth")
+    for ax in (a, b):
+        ax.grid(True, axis="y", alpha=0.3)
+    a.legend(title="kernel (move particles, charge onto grid, energy sums)", fontsize=8, loc="upper left")
+    finish(fig, "GPU memory bandwidth measured with Nsight Compute (ncu)", note, path)
+
+
+def timing_figures(note, rows, out):
+    first = rows[0]
+    setup = (f"perturbation amplitude A = {first['A']:g}, {first['steps']} timed steps starting at simulation time t = {first['t_start']:g}\n"
+             "p = cores (ranks x threads). one particle update = one particle advanced through one step.")
+    note = setup + (f"\n{note}" if note else "")
+    check_energies(rows)
+    cells = group(rows)
+    add_speedup(cells)
+    gpu_cells = {k: c for k, c in cells.items() if c["version"] == "gpu"}
+    fastest = {size: min((c for c in gpu_cells.values() if c["perCell"] == size), key=lambda c: c["ms"])
+               for size in {c["perCell"] for c in gpu_cells.values()}}
+    cells = {k: c for k, c in cells.items() if c["version"] != "gpu" or fastest[c["perCell"]] is c}
+
+    sizes = sorted({c["perCell"] for c in cells.values()})
+    particles = {c["perCell"]: c["particles"] for c in cells.values()}
+    versions = [v for v in STYLE if any(c["version"] == v for c in cells.values())]
+    metrics_figure(cells, sizes, particles, versions, note, out / "metrics.png")
+    all_figure(cells, sizes, particles, versions, note, out / "size_all.png")
+    size_figure(cells, sizes, particles, versions, note, out / "size_scaling.png")
+    surface_figure(cells, sizes, particles, versions, note, out / "surface.png")
+    breakdown_figure(cells, gpu_cells, sizes, particles, note, out / "breakdown.png")
+    if gpu_cells:
+        gpu_figure(gpu_cells, sizes, particles, note, out / "gpu_blocks.png")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("csv", nargs="*", help="one or more timing.csv files, for example the cpu sweep and the gpu sweep")
+    ap.add_argument("--ncu", nargs="+", default=[], help="ncu_pc<size>.csv files from the profile-gpu job")
+    ap.add_argument("--dataset", help="folder made by pixi run collect, or 'latest' for the newest one. Replaces the csv and --ncu arguments")
+    ap.add_argument("--out", help="output folder, default: plots/ next to the first input")
+    ap.add_argument("--note", default="", help="text under the title, for example what limits the data")
+    args = ap.parse_args()
+
+    if args.dataset:
+        if args.csv or args.ncu:
+            sys.exit("--dataset replaces the csv and --ncu arguments")
+        if args.dataset == "latest":
+            found = sorted((Path(__file__).resolve().parent.parent / "results").glob("dataset-*"))
+            if not found:
+                sys.exit("no results/dataset-* folder, make one with: pixi run collect")
+            folder = found[-1]
+        else:
+            folder = Path(args.dataset)
+        args.csv = [str(f) for f in sorted(folder.glob("timing_*.csv"))]
+        args.ncu = [str(f) for f in sorted(folder.glob("ncu_pc*.csv"))]
+        args.out = args.out or str(folder / "plots")
+
+    inputs = args.csv + args.ncu
+    if not inputs:
+        sys.exit("give at least one timing.csv or --ncu file")
+    out = Path(args.out) if args.out else Path(inputs[0]).resolve().parent / "plots"
+    out.mkdir(parents=True, exist_ok=True)
+
+    rows = [row for path in args.csv for row in load(path)]
+    if args.csv and not rows:
+        sys.exit("timing.csv has no rows")
+    if rows:
+        timing_figures(args.note, rows, out)
+    if args.ncu:
+        ncu = [row for path in args.ncu for row in load_ncu(path)]
+        clocks = "Nsight Compute locks the GPU clocks to their base value while it measures"
+        bandwidth_figure(ncu, clocks + (f"\n{args.note}" if args.note else ""), out / "gpu_bandwidth.png")
+    print(f"wrote figures to {out}")
+
+
+if __name__ == "__main__":
+    main()
