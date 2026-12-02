@@ -429,18 +429,20 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("csv", nargs="*", help="one or more timing.csv files, for example the cpu sweep and the gpu sweep")
     ap.add_argument("--ncu", nargs="+", default=[], help="ncu_pc<size>.csv files from the profile-gpu job")
-    ap.add_argument("--dataset", help="folder made by pixi run collect, or 'latest' for the newest one. Replaces the csv and --ncu arguments")
+    ap.add_argument("--dataset", help="folder made by pixi run data, or 'latest' for the newest one (the default when no csv or --ncu is given)")
     ap.add_argument("--out", help="output folder, default: plots/ next to the first input")
     ap.add_argument("--note", default="", help="text under the title, for example what limits the data")
     args = ap.parse_args()
 
+    if not (args.csv or args.ncu or args.dataset):
+        args.dataset = "latest"
     if args.dataset:
         if args.csv or args.ncu:
             sys.exit("--dataset replaces the csv and --ncu arguments")
         if args.dataset == "latest":
             found = sorted((Path(__file__).resolve().parent.parent / "results").glob("dataset-*"))
             if not found:
-                sys.exit("no results/dataset-* folder, make one with: pixi run collect")
+                sys.exit("no results/dataset-* folder, make one with: pixi run data")
             folder = found[-1]
         else:
             folder = Path(args.dataset)

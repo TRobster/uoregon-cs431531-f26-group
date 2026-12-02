@@ -24,7 +24,7 @@ TERMINAL = {"COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY",
 LF_ONLY = {".sh", ".sbatch"}
 TARGETS = ("serial", "omp", "hybrid", "gpu")
 BATCH_TARGETS = TARGETS + ("sweep", "sweep-gpu", "profile-gpu")
-COLLECT_TARGETS = ("sweep", "sweep-gpu", "profile-gpu")
+COLLECT_TARGETS = ("serial", "sweep", "sweep-gpu", "profile-gpu")
 
 
 def say(msg, **kw):
@@ -264,6 +264,10 @@ def build_dataset(jobs):
         if not src.is_file():
             die(f"missing {src}")
         shutil.copyfile(src, dest / name)
+    viz = out["serial"] / "viz-paper"
+    if not any(viz.glob("phase_*.csv")) or not any(viz.glob("field_*.csv")):
+        die(f"missing phase and field files in {viz}")
+    shutil.copytree(viz, dest / "viz-paper", dirs_exist_ok=True)
     lines = [f"commit: {jobs[0][3]}", "rerun: pixi run data", "",
              "target       folder               slurm job"]
     lines += [f"{target:<12} {stamp:<20} {job}" for target, stamp, job, _ in jobs]
@@ -280,7 +284,7 @@ def cmd_collect(yes, allow_dirty):
         version = git_version()
         if version.endswith("-dirty") and not allow_dirty:
             die("uncommitted changes, so the data could not be reproduced from a commit. Commit first, or pass --allow-dirty")
-        say("this submits, one after another: sweep (a whole 128 core node, up to 2 h), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
+        say("this submits, one after another: serial (paper run for the viz data, seconds), sweep (a whole 128 core node, up to 2 h), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
         if not yes and input("[remote] submit on the shared class allocation? [y/N] ").strip().lower() != "y":
             die("not submitted")
         jobs = submit_collect()
