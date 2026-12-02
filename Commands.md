@@ -24,7 +24,7 @@ Talapas commands need the UO VPN.
 | `pixi run session` | state of your reserved node |
 | `pixi run session end` | release the reserved node |
 | `pixi run plot <timing.csv ...> [--ncu <ncu csv ...>] [--note TEXT]` | plot given files instead of the newest dataset. Figures go to a `plots/` folder next to the first input. Pass the cpu and gpu csv files together. |
-| `pixi run batch sweep [flags]` | strong scaling sweep for the CPU versions on two nodes, 64 cores each. Writes `output/timing.csv`, which comes back in `results/<timestamp>/output/`. See Timing sweep. |
+| `pixi run batch sweep [flags]` | strong scaling sweep for the CPU versions on one 64 core node. Writes `output/timing.csv`, which comes back in `results/<timestamp>/output/`. See Timing sweep. |
 | `pixi run batch sweep-gpu [flags]` | the CUDA version at every size, on one A100 80GB PCIe. `gpu.cu` picks each kernel's block count, so there is one configuration per size. Writes `output/timing.csv`. |
 | `pixi run batch profile-gpu` | Nsight Compute (`ncu`) memory bandwidth of the three CUDA kernels at every size. Writes `output/ncu_pc<size>.csv`. |
 | `pixi run collect [--yes] [--allow-dirty]` | `data` without the plots |
@@ -85,14 +85,14 @@ pixi run batch gpu -- time 0.5 51200 25 100
 
 ## Timing sweep
 
-`slurm/sweep.sbatch` runs `scripts/sweep.sh` on two nodes with 64 cores and all memory each. Serial and OpenMP run on one node. A hybrid run uses the second node only when it needs more than 64 cores. Each configuration runs 5 times at every size, with A = 0.5, 100 steps from the t = 25 checkpoint, and `OMP_PROC_BIND=close`.
+`slurm/sweep.sbatch` runs `scripts/sweep.sh` on one node with all 64 cores and all memory, so all CPU rows come from the same hardware. Each configuration runs 5 times at every size, with A = 0.5, 100 steps from the t = 25 checkpoint, and `OMP_PROC_BIND=close`.
 
 | Setting | Default |
 | --- | --- |
-| sizes (perCell) | 100, 400, 1600, 6400, 25600, 51200 |
+| sizes (perCell) | 100, 1600, 6400 (51k, 819k and 3.3M particles). `sweep-gpu` and `profile-gpu` still use 100, 400, 1600, 6400, 25600, 51200 |
 | serial | 1 thread |
 | omp threads | 1, 2, 4, 8, 16, 32, 64 |
-| hybrid | 8 threads per rank, 1, 2, 4, 8, 16 ranks (8 to 128 cores, 16 ranks span 2 nodes) |
+| hybrid | 8 threads per rank, 1, 2, 4, 8 ranks (8 to 64 cores) |
 
 The script reads these variables, pass them with `--export=ALL,...` (separate sizes with colons):
 
@@ -102,7 +102,7 @@ pixi run batch sweep --export=ALL,SIZES=100:6400,REPS=1 --time 00:20:00
 pixi run batch sweep --export=ALL,PLAN=split --detach
 ```
 
-`PLAN=split` compares ranks x threads at 64 cores on one node (64x1, 16x4, 8x8, 2x32, 1x64) at sizes 6400 and 51200. Checkpoints are made once with all threads and kept in `~/twostream-snap` on Talapas (about 1.4 GB for the default sizes). At the end the script checks that every row has the same energies as the first row of its size.
+`PLAN=split` compares ranks x threads at 64 cores on one node (64x1, 16x4, 8x8, 2x32, 1x64) at sizes 6400 and 51200. Checkpoints are made once with all the job's cores and kept in `~/twostream-snap` on Talapas (about 1.4 GB once the GPU sizes are there too). A GPU job makes any it is missing itself. At the end the script checks that every row has the same energies as the first row of its size.
 
 ## Visualization data
 

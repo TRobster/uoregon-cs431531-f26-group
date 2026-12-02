@@ -288,7 +288,7 @@ def cmd_collect(yes, allow_dirty):
         version = git_version()
         if version.endswith("-dirty") and not allow_dirty:
             die("uncommitted changes, so the data could not be reproduced from a commit. Commit first, or pass --allow-dirty")
-        say("this submits, one after another: serial (paper run for the viz data, seconds), sweep (64 cores on each of two nodes, up to 2 h), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
+        say("this submits, one after another: serial (paper run for the viz data, seconds), sweep (one 64 core node, up to 2 h), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
         if not yes and input("[remote] submit on the shared class allocation? [y/N] ").strip().lower() != "y":
             die("not submitted")
         jobs = submit_collect()

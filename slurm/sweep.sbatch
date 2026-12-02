@@ -4,7 +4,7 @@
 #SBATCH --job-name=ts_sweep
 #SBATCH --output=slurm-%j.out
 #SBATCH --time=0-02:00:00
-#SBATCH --nodes=2
+#SBATCH --nodes=1
 #SBATCH --ntasks-per-node=64
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=0

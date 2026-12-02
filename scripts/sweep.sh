@@ -13,9 +13,16 @@ A=0.5
 START=25
 NODE_CORES=${NODE_CORES:-64}
 LADDER=${LADDER:-1:2:4:8:16:32:64}
-HYBRID_RANKS=${HYBRID_RANKS:-1:2:4:8:16}
+HYBRID_RANKS=${HYBRID_RANKS:-1:2:4:8}
 NCU_METRICS=gpu__time_duration.sum,dram__bytes_read.sum,dram__bytes_write.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,sm__throughput.avg.pct_of_peak_sustained_elapsed
-if [ "$PLAN" = split ]; then SIZES=${SIZES:-6400:51200}; else SIZES=${SIZES:-100:400:1600:6400:25600:51200}; fi
+# the CPU sweep stops at 6400, the GPU keeps the large sizes where it pulls ahead
+case $PLAN in
+  split)   SIZES=${SIZES:-6400:51200} ;;
+  gpu|ncu) SIZES=${SIZES:-100:400:1600:6400:25600:51200} ;;
+  *)       SIZES=${SIZES:-100:1600:6400} ;;
+esac
+# checkpoints are made with every core the job holds, which is 16 on the GPU jobs
+SAVE_CORES=${SAVE_CORES:-${SLURM_CPUS_ON_NODE:-$NODE_CORES}}
 
 export OMP_PROC_BIND=close
 export OMP_PLACES=cores
@@ -66,7 +73,7 @@ for pc in ${SIZES//:/ }; do
   if [ ! -f "$file" ]; then
     # save refuses to replace a checkpoint, so clear a leftover t0 file from an interrupted save
     rm -f "snap/state_A${A}_pc${pc}_t0.bin"
-    OMP_NUM_THREADS=$NODE_CORES step "$NODE_CORES" -n1 -c"$NODE_CORES" ./build/ts_omp save "$A" "$pc"
+    OMP_NUM_THREADS=$SAVE_CORES step "$SAVE_CORES" -n1 -c"$SAVE_CORES" ./build/ts_omp save "$A" "$pc"
   fi
 done
 
