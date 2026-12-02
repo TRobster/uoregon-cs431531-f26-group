@@ -1,0 +1,59 @@
+host n0170.talapas.uoregon.edu, model name	: AMD EPYC 7413 24-Core Processor
+plan gpu, sizes 100:6400, 2 repeats, 100 steps, versions gpu
+== gpu ranks 1 threads 1 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.030 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   23.941 %
+ deposit       0.031 ms/step   34.768 %
+   solve       0.008 ms/step    8.890 %
+ measure       0.029 ms/step   32.401 %
+    loop       0.089 ms/step, 0.009 s in total
+573.167 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 1 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.020 ms/step   23.284 %
+ deposit       0.030 ms/step   34.594 %
+   solve       0.008 ms/step    9.228 %
+ measure       0.028 ms/step   32.895 %
+    loop       0.087 ms/step, 0.009 s in total
+591.573 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 1 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.146 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.076 ms/step   29.984 %
+ deposit       0.107 ms/step   42.443 %
+   solve       0.008 ms/step    3.143 %
+ measure       0.062 ms/step   24.430 %
+    loop       0.252 ms/step, 0.025 s in total
+12990.055 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 1 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.039 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.074 ms/step   29.509 %
+ deposit       0.107 ms/step   42.636 %
+   solve       0.008 ms/step    3.225 %
+ measure       0.062 ms/step   24.630 %
+    loop       0.252 ms/step, 0.025 s in total
+13028.748 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+all rows agree with the first row of their size

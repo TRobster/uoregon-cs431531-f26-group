@@ -42,6 +42,7 @@ build/
 results/
 .talapas-last
 .talapas-session
+.talapas-collect
 
 # simulation output
 *.csv

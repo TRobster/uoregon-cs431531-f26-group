@@ -9,6 +9,9 @@ struct Version
     vector<Particle> (*gather)(const vector<Particle> &plasma, size_t total);
     int rank;
     int ranks;
+    const char *name;
+    int threads;
+    void (*attach)(const Grid &g, vector<Particle> &plasma);
 };
 
 size_t sliceStart(size_t total, int rank, int ranks);

@@ -18,6 +18,8 @@ serial = { cmd = "./build/ts_serial", depends-on = ["build"] }
 verify = { cmd = "./build/ts_verify", depends-on = ["build"] }
 omp = { cmd = "./build/ts_omp", depends-on = ["build"], env = { OMP_NUM_THREADS = "4" } }
 
+data = { depends-on = [{ task = "collect", environment = "remote" }, { task = "plot", environment = "plot" }] }
+
 hybrid = "echo 'hybrid (OpenMP + MPI) runs on Talapas only: pixi run remote hybrid' && exit 1"
 gpu = "echo 'gpu (CUDA) runs on Talapas only: pixi run remote gpu' && exit 1"
 
@@ -31,6 +33,15 @@ batch = "python scripts/remote.py batch"
 session = "python scripts/remote.py session"
 results = "python scripts/remote.py results"
 remote-setup = "python scripts/remote.py setup"
+collect = "python scripts/remote.py collect"
+
+[feature.plot.dependencies]
+python = "*"
+matplotlib = "*"
+
+[feature.plot.tasks]
+plot = "python scripts/plot_metrics.py"
 
 [environments]
 remote = { features = ["remote"], no-default-feature = true }
+plot = { features = ["plot"], no-default-feature = true }

@@ -2,6 +2,8 @@
 #include <fstream>
 #include <sstream>
 #include <iomanip>
+#include <filesystem>
+#include <cstdlib>
 
 const double T_END = 50.0;
 const int PRINT_EVERY = 200;
@@ -13,9 +15,17 @@ static string tag(double A, int step)
     return s.str();
 }
 
+static string vizPath(const string &name)
+{
+    const char *dir = getenv("TS_VIZ_DIR");
+    string d = dir ? dir : "output/viz-paper";
+    filesystem::create_directories(d);
+    return d + "/" + name;
+}
+
 static void writePhase(const string &name, const vector<Particle> &plasma)
 {
-    ofstream f(name);
+    ofstream f(vizPath(name));
     f << "x,v\n";
     for (size_t p = 0; p < plasma.size(); p++)
     {
@@ -25,7 +35,7 @@ static void writePhase(const string &name, const vector<Particle> &plasma)
 
 static void writeField(const string &name, const Grid &g)
 {
-    ofstream f(name);
+    ofstream f(vizPath(name));
     f << "x,E,phi,rho\n";
     for (int i = 0; i < g.retCells(); i++)
     {
@@ -78,6 +88,7 @@ static void run(const Version &v, const Setup &setup)
         cout << "step       t         KE           FE           total        momentum     max|E|" << endl;
     }
 
+    if (v.attach) v.attach(gnarl, plasma);
     v.deposit(gnarl, plasma, total);
     gnarl.fieldSolve();
     writeSnapshot(v, "phase_" + tag(A, 0) + ".csv", plasma, total);
