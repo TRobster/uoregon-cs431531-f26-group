@@ -1,0 +1,42 @@
+-- The CXX compiler identification is GNU 13.1.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /gpfs/packages/spack/spack-rhel8/opt/spack/linux-rhel8-broadwell/gcc-8.5.0/gcc-13.1.0-pcukou32lkbpveja3uuimh2lbpjvbu2w/bin/g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Found OpenMP_CXX: -fopenmp (found version "4.5") 
+-- Found OpenMP: TRUE (found version "4.5") found components: CXX 
+-- Found MPI_CXX: /gpfs/packages/spack/spack-rhel8/opt/spack/linux-rhel8-broadwell/gcc-13.1.0/openmpi-4.1.5-74m6xyd6vjui7viqkrdv3ke4m2t5vjab/lib/libmpi.so (found version "3.1") 
+-- Found MPI: TRUE (found version "3.1") found components: CXX 
+-- The CUDA compiler identification is NVIDIA 12.4.131
+-- Detecting CUDA compiler ABI info
+-- Detecting CUDA compiler ABI info - done
+-- Check for working CUDA compiler: /packages/cuda/12.4.1/bin/nvcc - skipped
+-- Detecting CUDA compile features
+-- Detecting CUDA compile features - done
+-- Configuring done (8.0s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/hrivas/twostream-runs/20261201-163834/build
+[  6%] Building CXX object CMakeFiles/core.dir/particle.cpp.o
+[ 12%] Building CXX object CMakeFiles/core.dir/sim.cpp.o
+[ 18%] Building CXX object CMakeFiles/core.dir/run.cpp.o
+[ 25%] Linking CXX static library libcore.a
+[ 25%] Built target core
+[ 31%] Building CXX object CMakeFiles/ts_serial.dir/main_serial.cpp.o
+[ 37%] Building CXX object CMakeFiles/ts_verify.dir/main_verify.cpp.o
+[ 43%] Building CUDA object CMakeFiles/ts_gpu.dir/main_gpu.cu.o
+[ 50%] Building CXX object CMakeFiles/threaded.dir/threaded.cpp.o
+[ 56%] Linking CXX static library libthreaded.a
+[ 56%] Built target threaded
+[ 62%] Building CXX object CMakeFiles/ts_omp.dir/main_omp.cpp.o
+[ 68%] Linking CXX executable ts_verify
+[ 68%] Built target ts_verify
+[ 75%] Building CXX object CMakeFiles/ts_hybrid.dir/main_hybrid.cpp.o
+[ 81%] Linking CXX executable ts_serial
+[ 81%] Built target ts_serial
+[ 87%] Linking CXX executable ts_omp
+[ 87%] Built target ts_omp
+[ 93%] Linking CXX executable ts_hybrid
+[ 93%] Built target ts_hybrid
+[100%] Linking CXX executable ts_gpu
+[100%] Built target ts_gpu

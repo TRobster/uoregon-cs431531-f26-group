@@ -1,0 +1,272 @@
+host n0113.talapas.uoregon.edu, model name	: AMD EPYC 7713 64-Core Processor
+plan scaling, sizes 100:6400, 1 repeats, 100 steps, versions serial omp hybrid
+srun: Job step's --cpus-per-task value exceeds that of job (64 > 1). Job step may never run.
+cpu-bind=MASK - n0113, task  0  0 [1538388]: mask 0x3fffffffffffffffc00 set
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+cpu-bind=MASK - n0113, task  0  0 [1538413]: mask 0x3fc00 set
+cpu-bind=MASK - n0113, task  1  1 [1538414]: mask 0xff000000 set
+cpu-bind=MASK - n0113, task  2  2 [1538415]: mask 0xff0000000000000000 set
+cpu-bind=MASK - n0113, task  3  3 [1538416]: mask 0x3000000000000fc0000 set
+srun: Job step's --cpus-per-task value exceeds that of job (64 > 1). Job step may never run.
+omp threads 64
+
+saved snap/state_A0.5_pc100_t0.bin
+step 100 of 1000
+step 200 of 1000
+step 300 of 1000
+step 400 of 1000
+step 500 of 1000
+step 600 of 1000
+step 700 of 1000
+step 800 of 1000
+step 900 of 1000
+step 1000 of 1000
+saved snap/state_A0.5_pc100_t25.bin
+srun: Job step's --cpus-per-task value exceeds that of job (64 > 1). Job step may never run.
+omp threads 64
+
+saved snap/state_A0.5_pc6400_t0.bin
+step 100 of 1000
+step 200 of 1000
+step 300 of 1000
+step 400 of 1000
+step 500 of 1000
+step 600 of 1000
+step 700 of 1000
+step 800 of 1000
+step 900 of 1000
+step 1000 of 1000
+saved snap/state_A0.5_pc6400_t25.bin
+== serial ranks 1 threads 1 perCell 100 repeat 1
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       1.021 ms/step   66.806 %
+ deposit       0.297 ms/step   19.449 %
+   solve       0.009 ms/step    0.614 %
+ measure       0.201 ms/step   13.130 %
+    loop       1.528 ms/step, 0.153 s in total
+33.517 million particle updates/s
+KE 54.524375818187, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== omp ranks 1 threads 1 perCell 100 repeat 1
+omp threads 1
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.023 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       1.035 ms/step   55.123 %
+ deposit       0.632 ms/step   33.653 %
+   solve       0.009 ms/step    0.495 %
+ measure       0.201 ms/step   10.728 %
+    loop       1.877 ms/step, 0.188 s in total
+27.281 million particle updates/s
+KE 54.524375818187, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== omp ranks 1 threads 4 perCell 100 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (4 > 1). Job step may never run.
+omp threads 4
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.261 ms/step   52.874 %
+ deposit       0.170 ms/step   34.424 %
+   solve       0.009 ms/step    1.901 %
+ measure       0.053 ms/step   10.800 %
+    loop       0.493 ms/step, 0.049 s in total
+103.757 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== omp ranks 1 threads 16 perCell 100 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (16 > 1). Job step may never run.
+omp threads 16
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.070 ms/step   43.675 %
+ deposit       0.059 ms/step   36.678 %
+   solve       0.010 ms/step    6.381 %
+ measure       0.021 ms/step   13.266 %
+    loop       0.161 ms/step, 0.016 s in total
+318.728 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== omp ranks 1 threads 64 perCell 100 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (64 > 1). Job step may never run.
+omp threads 64
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.039 ms/step   17.562 %
+ deposit       0.104 ms/step   46.920 %
+   solve       0.010 ms/step    4.664 %
+ measure       0.069 ms/step   30.855 %
+    loop       0.222 ms/step, 0.022 s in total
+230.344 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== hybrid ranks 1 threads 8 perCell 100 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+ranks 1, omp threads 8
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.135 ms/step   48.921 %
+ deposit       0.101 ms/step   36.786 %
+   solve       0.010 ms/step    3.520 %
+ measure       0.030 ms/step   10.773 %
+    loop       0.276 ms/step, 0.028 s in total
+185.721 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== hybrid ranks 2 threads 8 perCell 100 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+ranks 2, omp threads 8
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.069 ms/step   33.857 %
+ deposit       0.088 ms/step   43.335 %
+   solve       0.010 ms/step    4.819 %
+ measure       0.037 ms/step   17.989 %
+    loop       0.203 ms/step, 0.020 s in total
+252.094 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== hybrid ranks 8 threads 8 perCell 100 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+ranks 8, omp threads 8
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.000 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   12.249 %
+ deposit       0.082 ms/step   49.174 %
+   solve       0.009 ms/step    5.645 %
+ measure       0.055 ms/step   32.932 %
+    loop       0.167 ms/step, 0.017 s in total
+305.753 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== serial ranks 1 threads 1 perCell 6400 repeat 1
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.044 s, not included below
+100 steps, t = 25.000 to 27.500
+    push      65.789 ms/step   66.837 %
+ deposit      19.436 ms/step   19.745 %
+   solve       0.011 ms/step    0.011 %
+ measure      13.197 ms/step   13.407 %
+    loop      98.433 ms/step, 9.843 s in total
+33.290 million particle updates/s
+KE 48.110411151037, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== omp ranks 1 threads 1 perCell 6400 repeat 1
+omp threads 1
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.040 s, not included below
+100 steps, t = 25.000 to 27.500
+    push      66.424 ms/step   51.442 %
+ deposit      49.453 ms/step   38.299 %
+   solve       0.010 ms/step    0.007 %
+ measure      13.238 ms/step   10.252 %
+    loop     129.125 ms/step, 12.912 s in total
+25.377 million particle updates/s
+KE 48.110411151037, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== omp ranks 1 threads 4 perCell 6400 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (4 > 1). Job step may never run.
+omp threads 4
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.039 s, not included below
+100 steps, t = 25.000 to 27.500
+    push      16.820 ms/step   55.248 %
+ deposit      10.157 ms/step   33.362 %
+   solve       0.010 ms/step    0.032 %
+ measure       3.458 ms/step   11.358 %
+    loop      30.444 ms/step, 3.044 s in total
+107.632 million particle updates/s
+KE 48.110411151035, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== omp ranks 1 threads 16 perCell 6400 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (16 > 1). Job step may never run.
+omp threads 16
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.042 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       4.173 ms/step   53.902 %
+ deposit       2.744 ms/step   35.445 %
+   solve       0.010 ms/step    0.132 %
+ measure       0.815 ms/step   10.520 %
+    loop       7.742 ms/step, 0.774 s in total
+423.226 million particle updates/s
+KE 48.110411151035, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== omp ranks 1 threads 64 perCell 6400 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (64 > 1). Job step may never run.
+omp threads 64
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.042 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       1.095 ms/step   47.147 %
+ deposit       0.940 ms/step   40.487 %
+   solve       0.012 ms/step    0.501 %
+ measure       0.275 ms/step   11.865 %
+    loop       2.322 ms/step, 0.232 s in total
+1411.495 million particle updates/s
+KE 48.110411151035, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== hybrid ranks 1 threads 8 perCell 6400 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+ranks 1, omp threads 8
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.053 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       8.455 ms/step   54.146 %
+ deposit       5.529 ms/step   35.406 %
+   solve       0.010 ms/step    0.063 %
+ measure       1.622 ms/step   10.385 %
+    loop      15.616 ms/step, 1.562 s in total
+209.834 million particle updates/s
+KE 48.110411151035, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== hybrid ranks 2 threads 8 perCell 6400 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+ranks 2, omp threads 8
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.024 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       4.212 ms/step   48.608 %
+ deposit       3.613 ms/step   41.702 %
+   solve       0.010 ms/step    0.115 %
+ measure       0.830 ms/step    9.575 %
+    loop       8.664 ms/step, 0.866 s in total
+378.188 million particle updates/s
+KE 48.110411151035, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== hybrid ranks 8 threads 8 perCell 6400 repeat 1
+srun: Job step's --cpus-per-task value exceeds that of job (8 > 1). Job step may never run.
+ranks 8, omp threads 8
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.006 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       1.094 ms/step   47.321 %
+ deposit       0.944 ms/step   40.827 %
+   solve       0.010 ms/step    0.430 %
+ measure       0.264 ms/step   11.422 %
+    loop       2.311 ms/step, 0.231 s in total
+1417.619 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+all rows agree with the first row of their size

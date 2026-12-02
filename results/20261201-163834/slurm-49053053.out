@@ -1,0 +1,136 @@
+host n0170.talapas.uoregon.edu, model name	: AMD EPYC 7413 24-Core Processor
+plan ncu, sizes 100:400:1600:6400:25600:51200, 5 repeats, 100 steps, versions gpu
+omp threads 16
+
+saved snap/state_A0.5_pc400_t0.bin
+step 100 of 1000
+step 200 of 1000
+step 300 of 1000
+step 400 of 1000
+step 500 of 1000
+step 600 of 1000
+step 700 of 1000
+step 800 of 1000
+step 900 of 1000
+step 1000 of 1000
+saved snap/state_A0.5_pc400_t25.bin
+omp threads 16
+
+saved snap/state_A0.5_pc1600_t0.bin
+step 100 of 1000
+step 200 of 1000
+step 300 of 1000
+step 400 of 1000
+step 500 of 1000
+step 600 of 1000
+step 700 of 1000
+step 800 of 1000
+step 900 of 1000
+step 1000 of 1000
+saved snap/state_A0.5_pc1600_t25.bin
+omp threads 16
+
+saved snap/state_A0.5_pc25600_t0.bin
+step 100 of 1000
+step 200 of 1000
+step 300 of 1000
+step 400 of 1000
+step 500 of 1000
+step 600 of 1000
+step 700 of 1000
+step 800 of 1000
+step 900 of 1000
+step 1000 of 1000
+saved snap/state_A0.5_pc25600_t25.bin
+omp threads 16
+
+saved snap/state_A0.5_pc51200_t0.bin
+step 100 of 1000
+step 200 of 1000
+step 300 of 1000
+step 400 of 1000
+step 500 of 1000
+step 600 of 1000
+step 700 of 1000
+step 800 of 1000
+step 900 of 1000
+step 1000 of 1000
+saved snap/state_A0.5_pc51200_t25.bin
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.038 s, not included below
+5 steps, t = 25.000 to 25.125
+    push     491.746 ms/step   38.108 %
+ deposit     394.835 ms/step   30.598 %
+   solve       0.020 ms/step    0.002 %
+ measure     403.799 ms/step   31.293 %
+    loop    1290.401 ms/step, 6.452 s in total
+0.040 million particle updates/s
+KE 54.062136480534, FE 4.296955781947, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc400_t25.bin, 204800 particles
+loading 0.072 s, not included below
+5 steps, t = 25.000 to 25.125
+    push     468.136 ms/step   36.648 %
+ deposit     399.832 ms/step   31.301 %
+   solve       0.026 ms/step    0.002 %
+ measure     409.400 ms/step   32.050 %
+    loop    1277.394 ms/step, 6.387 s in total
+0.160 million particle updates/s
+KE 54.039498183182, FE 4.405573857584, momentum 0.025718795012
+worst relative energy drift since t = 0: 0.00164719
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc1600_t25.bin, 819200 particles
+loading 0.111 s, not included below
+5 steps, t = 25.000 to 25.125
+    push     473.928 ms/step   37.160 %
+ deposit     400.044 ms/step   31.366 %
+   solve       0.021 ms/step    0.002 %
+ measure     401.395 ms/step   31.472 %
+    loop    1275.389 ms/step, 6.377 s in total
+0.642 million particle updates/s
+KE 54.188542677637, FE 4.304939094511, momentum 0.009074276760
+worst relative energy drift since t = 0: 0.00164988
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.157 s, not included below
+5 steps, t = 25.000 to 25.125
+    push     471.156 ms/step   36.706 %
+ deposit     409.830 ms/step   31.928 %
+   solve       0.019 ms/step    0.001 %
+ measure     402.591 ms/step   31.364 %
+    loop    1283.596 ms/step, 6.418 s in total
+2.553 million particle updates/s
+KE 54.162987562192, FE 4.353346616892, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc25600_t25.bin, 13107200 particles
+loading 0.343 s, not included below
+5 steps, t = 25.000 to 25.125
+    push     484.740 ms/step   37.226 %
+ deposit     402.850 ms/step   30.937 %
+   solve       0.019 ms/step    0.001 %
+ measure     414.557 ms/step   31.836 %
+    loop    1302.167 ms/step, 6.511 s in total
+10.066 million particle updates/s
+KE 53.719454987434, FE 4.781289964283, momentum -0.005390881732
+worst relative energy drift since t = 0: 0.00165069
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc51200_t25.bin, 26214400 particles
+loading 0.312 s, not included below
+5 steps, t = 25.000 to 25.125
+    push     486.742 ms/step   37.056 %
+ deposit     417.892 ms/step   31.815 %
+   solve       0.018 ms/step    0.001 %
+ measure     408.865 ms/step   31.127 %
+    loop    1313.517 ms/step, 6.568 s in total
+19.957 million particle updates/s
+KE 53.465352733914, FE 5.036328318125, momentum -0.002628899364
+worst relative energy drift since t = 0: 0.00165008

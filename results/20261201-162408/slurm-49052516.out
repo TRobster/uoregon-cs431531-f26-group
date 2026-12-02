@@ -1,0 +1,619 @@
+host n0170.talapas.uoregon.edu, model name	: AMD EPYC 7413 24-Core Processor
+plan gpu, sizes 100:6400, 2 repeats, 100 steps, versions gpu
+== gpu ranks 1 threads 1 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 1 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.028 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.127 ms/step   27.219 %
+ deposit       0.271 ms/step   58.092 %
+   solve       0.008 ms/step    1.737 %
+ measure       0.060 ms/step   12.953 %
+    loop       0.467 ms/step, 0.047 s in total
+109.731 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 1 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 1 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.130 ms/step   27.333 %
+ deposit       0.274 ms/step   57.719 %
+   solve       0.008 ms/step    1.690 %
+ measure       0.063 ms/step   13.258 %
+    loop       0.474 ms/step, 0.047 s in total
+107.967 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 2 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 2 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.074 ms/step   26.407 %
+ deposit       0.150 ms/step   53.628 %
+   solve       0.008 ms/step    2.872 %
+ measure       0.048 ms/step   17.094 %
+    loop       0.280 ms/step, 0.028 s in total
+182.685 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 2 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 2 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.075 ms/step   26.790 %
+ deposit       0.151 ms/step   54.115 %
+   solve       0.008 ms/step    2.905 %
+ measure       0.045 ms/step   16.190 %
+    loop       0.279 ms/step, 0.028 s in total
+183.781 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 4 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 4 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.047 ms/step   26.222 %
+ deposit       0.088 ms/step   49.172 %
+   solve       0.008 ms/step    4.453 %
+ measure       0.036 ms/step   20.153 %
+    loop       0.178 ms/step, 0.018 s in total
+286.870 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 4 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 4 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.047 ms/step   26.383 %
+ deposit       0.087 ms/step   48.910 %
+   solve       0.008 ms/step    4.508 %
+ measure       0.036 ms/step   20.199 %
+    loop       0.178 ms/step, 0.018 s in total
+288.356 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 8 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 8 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.034 ms/step   25.446 %
+ deposit       0.063 ms/step   47.468 %
+   solve       0.008 ms/step    5.996 %
+ measure       0.028 ms/step   21.090 %
+    loop       0.132 ms/step, 0.013 s in total
+386.471 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 8 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 8 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.033 ms/step   25.502 %
+ deposit       0.061 ms/step   47.032 %
+   solve       0.008 ms/step    6.138 %
+ measure       0.028 ms/step   21.329 %
+    loop       0.130 ms/step, 0.013 s in total
+392.875 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 16 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 16 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.029 ms/step   24.944 %
+ deposit       0.048 ms/step   42.194 %
+   solve       0.008 ms/step    6.981 %
+ measure       0.030 ms/step   25.881 %
+    loop       0.115 ms/step, 0.011 s in total
+445.593 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 16 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 16 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.027 ms/step   24.566 %
+ deposit       0.046 ms/step   42.298 %
+   solve       0.008 ms/step    7.370 %
+ measure       0.028 ms/step   25.766 %
+    loop       0.109 ms/step, 0.011 s in total
+467.607 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 32 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 32 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.023 ms/step   23.791 %
+ deposit       0.038 ms/step   39.346 %
+   solve       0.008 ms/step    8.387 %
+ measure       0.027 ms/step   28.475 %
+    loop       0.096 ms/step, 0.010 s in total
+535.614 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 32 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 32 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.025 ms/step   25.300 %
+ deposit       0.038 ms/step   38.461 %
+   solve       0.008 ms/step    8.038 %
+ measure       0.028 ms/step   28.200 %
+    loop       0.099 ms/step, 0.010 s in total
+514.641 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 64 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 64 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   23.509 %
+ deposit       0.032 ms/step   35.825 %
+   solve       0.008 ms/step    8.777 %
+ measure       0.029 ms/step   31.889 %
+    loop       0.091 ms/step, 0.009 s in total
+564.867 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 64 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 64 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   24.313 %
+ deposit       0.031 ms/step   35.227 %
+   solve       0.008 ms/step    9.048 %
+ measure       0.028 ms/step   31.413 %
+    loop       0.088 ms/step, 0.009 s in total
+581.498 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 128 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 128 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   23.941 %
+ deposit       0.030 ms/step   34.212 %
+   solve       0.008 ms/step    9.354 %
+ measure       0.028 ms/step   32.494 %
+    loop       0.086 ms/step, 0.009 s in total
+592.686 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 128 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 128 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   22.870 %
+ deposit       0.031 ms/step   34.966 %
+   solve       0.008 ms/step    8.902 %
+ measure       0.030 ms/step   33.263 %
+    loop       0.090 ms/step, 0.009 s in total
+568.618 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 256 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 256 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.020 ms/step   23.366 %
+ deposit       0.030 ms/step   34.490 %
+   solve       0.008 ms/step    9.378 %
+ measure       0.028 ms/step   32.766 %
+    loop       0.086 ms/step, 0.009 s in total
+595.216 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 256 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 256 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.020 ms/step   23.106 %
+ deposit       0.029 ms/step   34.493 %
+   solve       0.008 ms/step    9.384 %
+ measure       0.028 ms/step   33.016 %
+    loop       0.085 ms/step, 0.009 s in total
+600.278 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 512 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 512 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.020 ms/step   23.245 %
+ deposit       0.030 ms/step   34.582 %
+   solve       0.008 ms/step    9.383 %
+ measure       0.028 ms/step   32.791 %
+    loop       0.086 ms/step, 0.009 s in total
+596.037 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 512 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 512 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.020 ms/step   23.200 %
+ deposit       0.030 ms/step   34.793 %
+   solve       0.008 ms/step    9.260 %
+ measure       0.028 ms/step   32.747 %
+    loop       0.086 ms/step, 0.009 s in total
+596.216 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 1024 perCell 100 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.022 ms/step   24.500 %
+ deposit       0.031 ms/step   35.154 %
+   solve       0.008 ms/step    8.929 %
+ measure       0.028 ms/step   31.418 %
+    loop       0.089 ms/step, 0.009 s in total
+573.637 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 1024 perCell 100 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc100_t25.bin, 51200 particles
+loading 0.001 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.021 ms/step   23.241 %
+ deposit       0.031 ms/step   34.872 %
+   solve       0.008 ms/step    9.088 %
+ measure       0.029 ms/step   32.799 %
+    loop       0.088 ms/step, 0.009 s in total
+580.307 million particle updates/s
+KE 54.524375818188, FE 3.825686370932, momentum 0.116980331495
+worst relative energy drift since t = 0: 0.00165909
+== gpu ranks 1 threads 1 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 1 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.173 s, not included below
+100 steps, t = 25.000 to 27.500
+    push      10.413 ms/step   28.808 %
+ deposit      19.766 ms/step   54.681 %
+   solve       0.009 ms/step    0.024 %
+ measure       5.960 ms/step   16.487 %
+    loop      36.147 ms/step, 3.615 s in total
+90.651 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 1 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 1 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.027 s, not included below
+100 steps, t = 25.000 to 27.500
+    push      10.415 ms/step   28.807 %
+ deposit      19.772 ms/step   54.686 %
+   solve       0.009 ms/step    0.024 %
+ measure       5.959 ms/step   16.483 %
+    loop      36.155 ms/step, 3.615 s in total
+90.632 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 2 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 2 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.035 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       5.227 ms/step   28.643 %
+ deposit      10.020 ms/step   54.910 %
+   solve       0.008 ms/step    0.045 %
+ measure       2.993 ms/step   16.403 %
+    loop      18.248 ms/step, 1.825 s in total
+179.570 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 2 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 2 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       5.228 ms/step   28.677 %
+ deposit      10.002 ms/step   54.868 %
+   solve       0.008 ms/step    0.046 %
+ measure       2.991 ms/step   16.409 %
+    loop      18.229 ms/step, 1.823 s in total
+179.753 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 4 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 4 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       2.695 ms/step   29.163 %
+ deposit       5.043 ms/step   54.582 %
+   solve       0.008 ms/step    0.089 %
+ measure       1.494 ms/step   16.166 %
+    loop       9.240 ms/step, 0.924 s in total
+354.626 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 4 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 4 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       2.693 ms/step   29.189 %
+ deposit       5.034 ms/step   54.564 %
+   solve       0.008 ms/step    0.089 %
+ measure       1.491 ms/step   16.158 %
+    loop       9.226 ms/step, 0.923 s in total
+355.186 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 8 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 8 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       1.368 ms/step   29.297 %
+ deposit       2.527 ms/step   54.104 %
+   solve       0.008 ms/step    0.172 %
+ measure       0.767 ms/step   16.427 %
+    loop       4.670 ms/step, 0.467 s in total
+701.679 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 8 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 8 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       1.367 ms/step   29.252 %
+ deposit       2.529 ms/step   54.125 %
+   solve       0.008 ms/step    0.176 %
+ measure       0.769 ms/step   16.447 %
+    loop       4.673 ms/step, 0.467 s in total
+701.218 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 16 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 16 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.021 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.702 ms/step   29.236 %
+ deposit       1.282 ms/step   53.380 %
+   solve       0.008 ms/step    0.334 %
+ measure       0.409 ms/step   17.050 %
+    loop       2.401 ms/step, 0.240 s in total
+1364.822 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 16 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 16 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.700 ms/step   29.186 %
+ deposit       1.281 ms/step   53.395 %
+   solve       0.008 ms/step    0.333 %
+ measure       0.410 ms/step   17.085 %
+    loop       2.399 ms/step, 0.240 s in total
+1366.180 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 32 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 32 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.370 ms/step   29.518 %
+ deposit       0.653 ms/step   52.062 %
+   solve       0.008 ms/step    0.636 %
+ measure       0.223 ms/step   17.784 %
+    loop       1.255 ms/step, 0.125 s in total
+2611.263 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 32 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 32 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.367 ms/step   29.370 %
+ deposit       0.655 ms/step   52.411 %
+   solve       0.008 ms/step    0.647 %
+ measure       0.219 ms/step   17.572 %
+    loop       1.249 ms/step, 0.125 s in total
+2623.630 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 64 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 64 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.203 ms/step   29.831 %
+ deposit       0.345 ms/step   50.549 %
+   solve       0.008 ms/step    1.168 %
+ measure       0.126 ms/step   18.451 %
+    loop       0.682 ms/step, 0.068 s in total
+4807.961 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 64 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 64 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.203 ms/step   29.885 %
+ deposit       0.342 ms/step   50.420 %
+   solve       0.008 ms/step    1.176 %
+ measure       0.126 ms/step   18.520 %
+    loop       0.678 ms/step, 0.068 s in total
+4830.054 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 128 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 128 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.125 ms/step   30.465 %
+ deposit       0.195 ms/step   47.368 %
+   solve       0.008 ms/step    1.946 %
+ measure       0.083 ms/step   20.221 %
+    loop       0.412 ms/step, 0.041 s in total
+7959.627 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 128 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 128 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.127 ms/step   30.857 %
+ deposit       0.195 ms/step   47.228 %
+   solve       0.008 ms/step    1.932 %
+ measure       0.082 ms/step   19.983 %
+    loop       0.412 ms/step, 0.041 s in total
+7954.466 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 256 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 256 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.088 ms/step   31.437 %
+ deposit       0.120 ms/step   43.221 %
+   solve       0.008 ms/step    2.884 %
+ measure       0.063 ms/step   22.457 %
+    loop       0.279 ms/step, 0.028 s in total
+11756.015 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 256 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 256 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.087 ms/step   31.431 %
+ deposit       0.121 ms/step   43.430 %
+   solve       0.008 ms/step    2.849 %
+ measure       0.062 ms/step   22.290 %
+    loop       0.278 ms/step, 0.028 s in total
+11781.659 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 512 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 512 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.076 ms/step   32.439 %
+ deposit       0.094 ms/step   40.132 %
+   solve       0.008 ms/step    3.438 %
+ measure       0.056 ms/step   23.990 %
+    loop       0.234 ms/step, 0.023 s in total
+14017.687 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 512 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 512 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.078 ms/step   31.611 %
+ deposit       0.100 ms/step   40.651 %
+   solve       0.008 ms/step    3.229 %
+ measure       0.060 ms/step   24.510 %
+    loop       0.246 ms/step, 0.025 s in total
+13331.221 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 1024 perCell 6400 repeat 1
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.019 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.074 ms/step   29.176 %
+ deposit       0.110 ms/step   43.149 %
+   solve       0.008 ms/step    3.125 %
+ measure       0.062 ms/step   24.550 %
+    loop       0.254 ms/step, 0.025 s in total
+12880.629 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+== gpu ranks 1 threads 1024 perCell 6400 repeat 2
+gpu NVIDIA A100 80GB PCIe, at most 1024 thread blocks of 256 threads
+
+snap/state_A0.5_pc6400_t25.bin, 3276800 particles
+loading 0.020 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       0.074 ms/step   29.045 %
+ deposit       0.111 ms/step   43.624 %
+   solve       0.008 ms/step    3.127 %
+ measure       0.062 ms/step   24.204 %
+    loop       0.256 ms/step, 0.026 s in total
+12821.114 million particle updates/s
+KE 48.110411151034, FE 10.367894790225, momentum -0.008028581846
+worst relative energy drift since t = 0: 0.00164921
+all rows agree with the first row of their size
