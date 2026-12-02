@@ -6,7 +6,8 @@
 // The particles stay on the GPU and the field solve stays on the CPU, so each step only copies
 // E to the GPU, and rho and the energy sums back.
 
-const int BLOCK = 256;                  // threads per block
+const int BLOCK = 256;                  // threads per block in push and measure
+const int DEPOSIT_BLOCK = 512;          // threads per block in deposit
 const int SUM_BLOCKS = 256;             // blocks used by measure
 const int SUMS = SUM_BLOCKS * BLOCK;    // partial sums in measure, one per thread
 
@@ -55,14 +56,14 @@ __global__ void pushKernel(double2 *particles, int count, const double *E, doubl
     particles[p] = make_double2(x, v);
 }
 
-// Shared-memory deposit without warp aggregation (commit eefab4f), kept for reference. 26M particles on an
-// A100: deposit 0.449 ms/step at t = 25 but 0.795 ms/step at t = 0, where all 32 threads of a warp add to
-// the same cell and the shared-memory atomic adds take turns. To time it again, uncomment it and launch it
-// instead of depositKernel in gpuDepositCharge and in the occupancy call in upload.
-/*
-__global__ void depositSharedKernel(const double2 *particles, int count, double *rho, double w, double h, int n)
+// Same as Grid::scatter, but each block keeps its own copy of rho in shared memory, the fast memory inside
+// each SM. The block's threads add their particles' charge into that copy with shared-memory atomic adds,
+// then the block adds its whole copy into rho in GPU memory once. So the two atomic adds per particle stay
+// inside the SMs, and only blocks * n atomic adds reach rho.
+__global__ void depositKernel(const double2 *particles, int count, double *rho, double w, double h, int n)
 {
-    extern __shared__ double blockRho[];    // n doubles, sized by the launch
+    // this block's copy of rho, n doubles, sized by the launch, starts at zero
+    extern __shared__ double blockRho[];
     for (int c = threadIdx.x; c < n; c += blockDim.x) blockRho[c] = 0.0;
     __syncthreads();
 
@@ -79,72 +80,7 @@ __global__ void depositSharedKernel(const double2 *particles, int count, double 
     }
     __syncthreads();
 
-    for (int c = threadIdx.x; c < n; c += blockDim.x) atomicAdd(&rho[c], blockRho[c]);
-}
-*/
-
-// Same as Grid::scatter. Adding every particle straight into rho made all 52 million atomic adds per step
-// queue in the L2 cache slices that hold rho's 4 KB. Instead, each block adds its particles into its own
-// copy of rho in shared memory, then adds that copy to rho once, so only blocks * n adds reach the L2.
-//
-// A double atomicAdd to shared memory is a retry loop on the A100, so threads adding to the same cell take
-// turns. While the particles are still sorted (t = 0), all 32 threads of a warp are in the same cell. So the
-// threads of a warp that share a cell first add their charge together with shuffles, and only the lowest of
-// them does the atomic adds.
-__global__ void depositKernel(const double2 *particles, int count, double *rho, double w, double h, int n)
-{
-    const unsigned ALL = 0xffffffff;        // every thread of the warp
-    extern __shared__ double blockRho[];    // n doubles, sized by the launch
-    for (int c = threadIdx.x; c < n; c += blockDim.x) blockRho[c] = 0.0;
-    __syncthreads();
-
-    // A fixed number of blocks, so each thread takes every threads-th particle. The shuffles need all 32
-    // threads, so the loop goes by the warp's first particle and the whole warp goes round it together.
-    int lane = threadIdx.x % 32;
-    int threads = gridDim.x * blockDim.x;
-    for (int first = blockIdx.x * blockDim.x + threadIdx.x - lane; first < count; first += threads)
-    {
-        int p = first + lane;
-        int i = -1;                         // past the last particle: no cell and no charge
-        double left = 0.0, right = 0.0;     // charge for cells i and i + 1
-        if (p < count)
-        {
-            double x = particles[p].x;
-            i = cellIndex(x, h, n);
-            double f = (x - i * h) / h;
-            left = w * (1.0 - f);
-            right = w * f;
-        }
-
-        // Peers are the threads with the same cell. Each round, every thread adds the sums of its next peer
-        // above, and the peers whose sums were taken drop out, so after log2(peers) rounds the lowest peer
-        // holds the total. If every thread is in a different cell, there are no rounds.
-        unsigned peers = __match_any_sync(ALL, i);
-        int rank = __popc(peers & ((1u << lane) - 1));   // peers below this thread
-        bool lowest = rank == 0;
-        peers &= ~((2u << lane) - 1);                     // keep only the peers above
-        while (__any_sync(ALL, peers))
-        {
-            int next = __ffs(peers);                      // next peer above plus 1, 0 if none
-            double l = __shfl_sync(ALL, left, next - 1);
-            double r = __shfl_sync(ALL, right, next - 1);
-            if (next)
-            {
-                left += l;
-                right += r;
-            }
-            peers &= ~__ballot_sync(ALL, rank & 1);
-            rank >>= 1;
-        }
-
-        if (lowest && i >= 0)
-        {
-            atomicAdd(&blockRho[i], left);
-            atomicAdd(&blockRho[(i + 1) % n], right);
-        }
-    }
-    __syncthreads();
-
+    // once every thread of the block is done, add the block's copy into rho, one cell per thread
     for (int c = threadIdx.x; c < n; c += blockDim.x) atomicAdd(&rho[c], blockRho[c]);
 }
 
@@ -177,9 +113,9 @@ static void finishKernel()
 }
 
 // enough blocks for one thread per particle
-static int blocksFor(int count)
+static int blocksFor(int count, int threads = BLOCK)
 {
-    return (count + BLOCK - 1) / BLOCK;
+    return (count + threads - 1) / threads;
 }
 
 // Copies the particles to the GPU the first time, which is before the timed loop. After that only the GPU
@@ -199,7 +135,7 @@ static void upload(const Grid &g, const vector<Particle> &plasma)
     int device, sms, perSM;
     check(cudaGetDevice(&device));
     check(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device));
-    check(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&perSM, depositKernel, BLOCK, g.retCells() * sizeof(double)));
+    check(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&perSM, depositKernel, DEPOSIT_BLOCK, g.retCells() * sizeof(double)));
     depositBlocks = sms * perSM;
 }
 
@@ -222,8 +158,8 @@ void gpuDepositCharge(Grid &g, const vector<Particle> &plasma, size_t total)
 
     upload(g, plasma);
     check(cudaMemset(dRho, 0, n * sizeof(double)));
-    int blocks = min(depositBlocks, blocksFor(count));
-    depositKernel<<<blocks, BLOCK, n * sizeof(double)>>>(dParticles, count, dRho, w, g.retSpacing(), n);
+    int blocks = min(depositBlocks, blocksFor(count, DEPOSIT_BLOCK));
+    depositKernel<<<blocks, DEPOSIT_BLOCK, n * sizeof(double)>>>(dParticles, count, dRho, w, g.retSpacing(), n);
     finishKernel();
     check(cudaMemcpy(g.rhoData(), dRho, n * sizeof(double), cudaMemcpyDeviceToHost));
 }
