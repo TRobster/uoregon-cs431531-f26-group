@@ -3,8 +3,10 @@
     python scripts/plot_figures.py [data folder] [output folder]
 
 The data folder holds the files that ts_serial writes when run with no arguments (phase_A*_t*.csv and
-field_A*_t10.csv). Defaults: results/figures/data in, results/figures out. The A = 0.5 snapshots in snap/
-are plotted too when they are there. Needs numpy and matplotlib.
+field_A*_t10.csv). It writes them to output/viz-paper/ unless TS_VIZ_DIR names another folder, for example
+    TS_VIZ_DIR=results/figures/data ./build/ts_serial
+Defaults: results/figures/data in, results/figures out. The A = 0.5 snapshots in snap/ are plotted too when
+they are there. Needs numpy and matplotlib.
 """
 import os
 import struct
