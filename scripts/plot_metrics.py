@@ -121,10 +121,18 @@ def human(n):
     return f"{n / 1e6:.1f}M" if n >= 1e6 else f"{n / 1e3:.0f}k"
 
 
-def finish(fig, head, note, path):
-    width = int(fig.get_figwidth() * 8.5)
-    lines = [textwrap.fill(line, width) for line in note.split("\n")] if note else []
-    fig.suptitle("\n".join([head] + lines), fontsize=11)
+def finish(fig, head, note, path, handles=None, ncols=4):
+    width = int(fig.get_figwidth() * 14)
+    text = "\n".join(textwrap.fill(line, width) for line in note.split("\n")) if note else ""
+    fig.suptitle(head, fontsize=13, fontweight="bold")
+    if handles:
+        legend = fig.legend(handles=handles, loc="outside lower center", ncols=ncols, fontsize=9, frameon=False,
+                            title=text or None, title_fontsize=8.5)
+        legend.get_title().set_color("dimgray")
+        legend.get_title().set_multialignment("center")
+        legend.set_alignment("center")
+    elif text:
+        fig.supxlabel(text, fontsize=8.5, color="dimgray")
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
@@ -182,7 +190,7 @@ def facet_grid(rows, sizes, particles, xticks, xlabel, row_height, draw):
 def metrics_figure(cells, sizes, particles, versions, note, path):
     ps = sorted({c["p"] for c in cells.values() if c["version"] != "gpu"})
     rows = (("speedup", "speedup over serial", 2),
-            ("efficiency", "parallel efficiency (speedup / p)", 0),
+            ("efficiency", "efficiency (speedup / p)", 0),
             ("mups", "million particle updates / s", 10),
             ("ms", "ms per step", 10))
 
@@ -210,9 +218,8 @@ def metrics_figure(cells, sizes, particles, versions, note, path):
     fig = facet_grid(rows, sizes, particles, ps, "cores p (ranks x threads)", 3.1, draw)
     handles = [Line2D([], [], color=METHOD_COLOR[v], marker="" if v == "gpu" else STYLE[v][0],
                       linestyle="none" if v == "serial" else STYLE[v][1], label=NAME[v]) for v in versions]
-    handles.append(Line2D([], [], color="gray", linestyle=":", label="ideal (speedup = p, efficiency = 1, time = serial time / p)"))
-    fig.legend(handles=handles, loc="outside lower center", ncols=3, fontsize=9)
-    finish(fig, "Strong scaling", note, path)
+    handles.append(Line2D([], [], color="gray", linestyle=":", label="ideal"))
+    finish(fig, "Strong scaling", note, path, handles, ncols=5)
 
 
 def size_figure(cells, sizes, particles, versions, note, path):
@@ -231,10 +238,10 @@ def size_figure(cells, sizes, particles, versions, note, path):
                     linestyle="--" if v == "hybrid" else "-", markersize=7, color=METHOD_COLOR[v], label=label)
     log_y(a, 2)
     a.set_ylabel("speedup over serial")
-    a.set_title(f"Speedup against problem size, CPU versions at {pfix} cores")
+    a.set_title(f"Speedup, CPU at {pfix} cores")
     log_y(b)
     b.set_ylabel("million particle updates / s")
-    b.set_title("Throughput against problem size")
+    b.set_title("Throughput")
     for ax in (a, b):
         size_axis(ax, particles, sizes)
         ax.legend(fontsize=8)
@@ -248,10 +255,10 @@ def size_figure(cells, sizes, particles, versions, note, path):
                         color=plt.get_cmap("plasma")(i / max(1, len(ps) - 1) * 0.85), label=f"{p}")
         log_y(ax, 2)
         ax.set_ylabel("speedup over serial")
-        ax.set_title(f"{NAME[v]}: speedup against problem size, one line per core count")
+        ax.set_title(f"{NAME[v]} speedup")
         size_axis(ax, particles, sizes)
         ax.legend(fontsize=8, title="cores p")
-    finish(fig, "Problem size on the x axis", note, path)
+    finish(fig, "Scaling with problem size", note, path)
 
 
 def all_figure(cells, sizes, particles, versions, note, path):
@@ -274,8 +281,8 @@ def all_figure(cells, sizes, particles, versions, note, path):
         size_axis(ax, particles, sizes)
     axes[0].set_title("Speedup over serial")
     axes[1].set_title("Particle throughput")
-    axes[1].legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5), title="version, cores p", ncols=1)
-    finish(fig, "All versions and core counts against problem size", note, path)
+    axes[1].legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5), title="version, cores", ncols=1)
+    finish(fig, "All versions against problem size", note, path)
 
 
 def surface_figure(cells, sizes, particles, versions, note, path):
@@ -308,10 +315,10 @@ def surface_figure(cells, sizes, particles, versions, note, path):
         ax.set_xlabel("cores p (ranks x threads)")
         ax.set_ylabel("particles")
         ax.set_zlabel("speedup over serial")
-        ax.set_title(f"{NAME[v]}: measured (dots) against ideal (gray plane, speedup = p)")
+        ax.set_title(f"{NAME[v]}")
         ax.view_init(elev=24, azim=-58)
-        fig.colorbar(sc, ax=ax, shrink=0.6, pad=0.08, label="parallel efficiency (speedup / p)")
-    finish(fig, "Speedup surface", note, path)
+        fig.colorbar(sc, ax=ax, shrink=0.6, pad=0.08, label="efficiency (speedup / p)")
+    finish(fig, "Speedup surface", note + "\ndots are measured, gray plane is ideal (speedup = p)", path)
 
 
 def gpu_figure(gpu_cells, sizes, particles, note, path):
@@ -328,12 +335,11 @@ def gpu_figure(gpu_cells, sizes, particles, note, path):
         ax.plot([best["p"]], [best[field]], marker="*", color="black", markersize=13, linestyle="none")
 
     fig = facet_grid(rows, sizes, particles, blocks,
-                     f"thread blocks of {BLOCK_THREADS} threads, capped at one per {BLOCK_THREADS} particles", 3.0, draw)
+                     f"thread blocks ({BLOCK_THREADS} threads each)", 3.0, draw)
     handles = [Line2D([], [], color=METHOD_COLOR["gpu"], marker="^", label="GPU (CUDA)"),
                Line2D([], [], color="black", marker="*", linestyle="none", markersize=11,
-                      label="fastest launch, the value used in the other figures")]
-    fig.legend(handles=handles, loc="outside lower center", ncols=2, fontsize=9)
-    finish(fig, "GPU: effect of the number of thread blocks", note, path)
+                      label="fastest (used in other figures)")]
+    finish(fig, "GPU thread block sweep", note + f"\nat most one block per {BLOCK_THREADS} particles", path, handles, ncols=2)
 
 
 def pick(configs, n=4):
@@ -353,24 +359,32 @@ def breakdown_figure(cells, gpu_cells, sizes, particles, note, path):
         gpus = pick([c for c in gpu_cells.values() if c["perCell"] == size])
         cpus = [c for c in cells.values() if c["perCell"] == size and c["version"] != "gpu"]
         cs = sorted(cpus + gpus, key=lambda c: (order[c["version"]], c["p"]))
+        xs, x = [], 0.0
+        for i, c in enumerate(cs):
+            if i and c["version"] != cs[i - 1]["version"]:
+                x += 0.6
+            xs.append(x)
+            x += 1
         totals = [sum(c[part] for part in PARTS) for c in cs]
         bottom = [0.0] * len(cs)
         for part in PARTS:
             share = [100.0 * c[part] / t for c, t in zip(cs, totals)]
-            ax.bar(range(len(cs)), share, bottom=bottom, color=palette[part], label=PART_NAME[part])
+            ax.bar(xs, share, bottom=bottom, color=palette[part], label=PART_NAME[part])
             bottom = [b + v for b, v in zip(bottom, share)]
-        for i, t in enumerate(totals):
-            ax.text(i, 101, f"{t:.3g} ms", ha="center", va="bottom", fontsize=7)
-        ax.set_ylim(0, 112)
-        ax.set_xticks(range(len(cs)))
-        ax.set_xticklabels([f"gpu\n{c['p']} blocks" if c["version"] == "gpu" else f"{c['version']}\np={c['p']}" for c in cs], fontsize=7)
-        ax.set_ylabel("share of the step (%), total ms per step on top")
+        ax.set_ylim(0, 100)
+        ax.set_xticks(xs)
+        ax.set_xticklabels([str(c["p"]) for c in cs], fontsize=8)
+        for v in dict.fromkeys(c["version"] for c in cs):
+            group_x = [x for x, c in zip(xs, cs) if c["version"] == v]
+            label = "GPU blocks" if v == "gpu" else NAME[v].replace(" MPI + OpenMP", "")
+            ax.text(statistics.mean(group_x), -0.13, label, transform=ax.get_xaxis_transform(), ha="center", va="top", fontsize=9)
+        ax.set_ylabel("share of step (%)")
         ax.set_title(f"{human(particles[size])} particles")
         ax.grid(True, axis="y", alpha=0.3)
     for ax in list(axes.flat)[len(sizes):]:
         ax.set_visible(False)
-    axes.flat[0].legend(fontsize=8)
-    finish(fig, "Where the time goes in one step", note, path)
+    finish(fig, "Where the time goes in one step", note + "\nnumbers under bars are cores p, or thread blocks for the GPU", path,
+           axes.flat[0].get_legend_handles_labels()[0])
 
 
 def bandwidth_figure(ncu, note, path):
@@ -386,24 +400,23 @@ def bandwidth_figure(ncu, note, path):
             ax.bar(xs, vals, width, color=KERNEL_COLOR[kernel], label=kernel)
     a.axhline(peak, color="black", linestyle=":")
     a.set_ylim(0, peak * 1.3)
-    a.text(len(sizes) - 0.5, peak, f" peak about {peak:.0f} GB/s", va="bottom", ha="right", fontsize=8)
+    a.text(len(sizes) - 0.5, peak, f"peak {peak:.0f} GB/s", va="bottom", ha="right", fontsize=8)
     b.axhline(100, color="black", linestyle=":")
-    a.set_ylabel("DRAM traffic / kernel time (GB/s)")
-    b.set_ylabel("DRAM throughput, share of peak (%)")
+    a.set_ylabel("bandwidth (GB/s)")
+    b.set_ylabel("share of peak (%)")
     b.set_xticks(range(len(sizes)))
-    b.set_xticklabels([human(size * PAPER_CELLS) + " particles" for size in sizes])
-    a.set_title("Achieved memory bandwidth per CUDA kernel")
-    b.set_title("Share of the peak memory bandwidth")
+    b.set_xticklabels([human(size * PAPER_CELLS) for size in sizes])
+    b.set_xlabel("particles")
     for ax in (a, b):
         ax.grid(True, axis="y", alpha=0.3)
-    a.legend(title="kernel (move particles, charge onto grid, energy sums)", fontsize=8, loc="upper left")
-    finish(fig, "GPU memory bandwidth measured with Nsight Compute (ncu)", note, path)
+    a.legend(fontsize=8, loc="upper left", ncols=3)
+    finish(fig, "GPU memory bandwidth per kernel (Nsight Compute)", note, path)
 
 
 def timing_figures(note, rows, out):
     first = rows[0]
-    setup = (f"perturbation amplitude A = {first['A']:g}, {first['steps']} timed steps starting at simulation time t = {first['t_start']:g}\n"
-             "p = cores (ranks x threads). one particle update = one particle advanced through one step.")
+    setup = (f"amplitude A = {first['A']:g}, {first['steps']} steps from time t = {first['t_start']:g}, "
+             "p = cores (ranks x threads), update = one particle through one step")
     note = setup + (f"\n{note}" if note else "")
     check_energies(rows)
     cells = group(rows)
@@ -463,7 +476,7 @@ def main():
         timing_figures(args.note, rows, out)
     if args.ncu:
         ncu = [row for path in args.ncu for row in load_ncu(path)]
-        clocks = "Nsight Compute locks the GPU clocks to their base value while it measures"
+        clocks = "GPU clocks locked to base while ncu measures"
         bandwidth_figure(ncu, clocks + (f"\n{args.note}" if args.note else ""), out / "gpu_bandwidth.png")
     print(f"wrote figures to {out}")
 
