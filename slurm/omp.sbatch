@@ -11,4 +11,5 @@
 module load gcc/13.1.0
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-srun ./build/ts_omp
+# program flags come from: pixi run batch omp [slurm flags] -- [program flags]
+srun ./build/ts_omp ${TS_ARGS:-}

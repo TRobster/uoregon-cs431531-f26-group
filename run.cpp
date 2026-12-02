@@ -1,4 +1,5 @@
 #include "run.hpp"
+#include <chrono>
 #include <fstream>
 #include <sstream>
 #include <iomanip>
@@ -65,12 +66,69 @@ static void printRow(int step, const Energy &e, const Grid &g)
          << setw(13) << e.kinetic + e.field << setw(13) << e.momentum << setw(13) << maxE << endl;
 }
 
+double wallTime()
+{
+    return chrono::duration<double>(chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+double readNumber(const char *text)
+{
+    char *end;
+    double value = strtod(text, &end);
+    return (end == text || *end != '\0') ? -1.0 : value;
+}
+
+// prints how to call the program, only on rank 0 so MPI runs don't print it once per rank
+static bool usage(const char *prog, bool root)
+{
+    if (root)
+    {
+        cerr << "usage: " << prog << " [--per-cell N] [--amplitude A] [--no-csv]\n"
+             << "  --per-cell N   particles per cell, 1 to " << MAX_PER_CELL << " (default 100)\n"
+             << "                 100 is 51k particles, 6400 is 3.3M, 51200 is 26M\n"
+             << "  --amplitude A  run only this A, 0.0, 0.1 or 0.5 (default: all three)\n"
+             << "  --no-csv       write no CSV files, use this when timing\n"
+             << "or:    " << prog << " save|time ...   checkpoint timing, run '" << prog << " save' for help" << endl;
+    }
+    return false;
+}
+
+bool parseRunOptions(int argc, char **argv, RunOptions &opts, bool root)
+{
+    for (int i = 1; i < argc; i++)
+    {
+        string arg = argv[i];
+
+        if (arg == "--no-csv")
+        {
+            opts.csv = false;
+        }
+        else if (arg == "--per-cell" && i + 1 < argc)
+        {
+            double n = readNumber(argv[++i]);
+            if (!(n >= 1 && n <= MAX_PER_CELL && n == floor(n))) return usage(argv[0], root);
+            opts.perCell = (int)n;
+        }
+        else if (arg == "--amplitude" && i + 1 < argc)
+        {
+            double A = readNumber(argv[++i]);
+            if (!(A == 0.0 || A == 0.1 || A == 0.5)) return usage(argv[0], root);
+            opts.amplitudes = { A };
+        }
+        else
+        {
+            return usage(argv[0], root);
+        }
+    }
+    return true;
+}
+
 size_t sliceStart(size_t total, int rank, int ranks)
 {
     return total * rank / ranks;
 }
 
-static void run(const Version &v, const Setup &setup)
+static void run(const Version &v, const Setup &setup, bool csv)
 {
     double A = setup.A;
     bool root = v.rank == 0;
@@ -91,11 +149,12 @@ static void run(const Version &v, const Setup &setup)
     if (v.attach) v.attach(gnarl, plasma);
     v.deposit(gnarl, plasma, total);
     gnarl.fieldSolve();
-    writeSnapshot(v, "phase_" + tag(A, 0) + ".csv", plasma, total);
+    if (csv) writeSnapshot(v, "phase_" + tag(A, 0) + ".csv", plasma, total);
 
     Energy e0 = v.measure(gnarl, plasma, total);
     double worstDrift = 0.0;
 
+    double start = wallTime();
     for (int step = 1; step <= steps; step++)
     {
         v.push(gnarl, plasma);
@@ -107,20 +166,26 @@ static void run(const Version &v, const Setup &setup)
         worstDrift = max(worstDrift, fabs(energy - (e0.kinetic + e0.field)) / (e0.kinetic + e0.field));
 
         if (root && (step % PRINT_EVERY == 0 || step == steps)) printRow(step, e, gnarl);
-        if (root && step == fieldStep) writeField("field_" + tag(A, step) + ".csv", gnarl);
-        if (step == snapA || step == steps) writeSnapshot(v, "phase_" + tag(A, step) + ".csv", plasma, total);
+        if (csv && root && step == fieldStep) writeField("field_" + tag(A, step) + ".csv", gnarl);
+        if (csv && (step == snapA || step == steps)) writeSnapshot(v, "phase_" + tag(A, step) + ".csv", plasma, total);
     }
 
-    if (root) cout << "worst relative energy drift " << worstDrift << "\n" << endl;
+    double loop = wallTime() - start;
+
+    if (root)
+    {
+        cout << "loop time " << loop << " s, " << total * steps / loop / 1e6 << " million particle updates/s" << endl;
+        cout << "worst relative energy drift " << worstDrift << "\n" << endl;
+    }
 }
 
-void runPaper(const Version &v)
+void runPaper(const Version &v, const RunOptions &opts)
 {
-    double amplitudes[] = { 0.0, 0.1, 0.5 };
-    for (double A : amplitudes)
+    for (double A : opts.amplitudes)
     {
         Setup setup;
         setup.A = A;
-        run(v, setup);
+        setup.perCell = opts.perCell;
+        run(v, setup, opts.csv);
     }
 }

@@ -12,4 +12,5 @@
 module load gcc/13.1.0 openmpi/4.1.5
 export OMP_NUM_THREADS=$SLURM_CPUS_PER_TASK
 
-srun ./build/ts_hybrid
+# program flags come from: pixi run batch hybrid [slurm flags] -- [program flags]
+srun ./build/ts_hybrid ${TS_ARGS:-}

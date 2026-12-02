@@ -8,10 +8,10 @@ Talapas commands need the UO VPN.
 
 | Command | What it does |
 | --- | --- |
-| `pixi run serial` | build if needed, run the serial version locally |
-| `pixi run omp` | build if needed, run OpenMP with 4 threads locally |
-| `pixi run remote <serial\|omp\|hybrid\|gpu>` | fast run on Talapas, about 3 seconds. Reserves a node on first use, then reuses it. Output streams to your terminal and nothing is saved. |
-| `pixi run batch <serial\|omp\|hybrid\|gpu> [flags]` | normal Slurm job. Waits, prints the output, and saves it in `results/<timestamp>/` with a `VERSION` file. |
+| `pixi run serial [flags]` | build if needed, run the serial version locally. Flags are under Program options |
+| `pixi run omp [flags]` | build if needed, run OpenMP with 4 threads locally |
+| `pixi run remote <serial\|omp\|hybrid\|gpu> [-- program flags]` | fast run on Talapas, about 3 seconds at the default size. Reserves a node on first use, then reuses it. Output streams to your terminal and nothing is saved. |
+| `pixi run batch <serial\|omp\|hybrid\|gpu> [slurm flags] [-- program flags]` | normal Slurm job. Waits, prints the output, and saves it in `results/<timestamp>/` with a `VERSION` file (the git commit) and an `ARGS` file (the program flags). |
 | `pixi run data` | the whole data workflow in one command. Submits `serial` (paper run for the viz data), `sweep`, `sweep-gpu` and `profile-gpu` one after another, waits, collects the files into `results/dataset-<timestamp>/` with a `MANIFEST.txt` (commit and job ids), then plots into its `plots/` folder. See Collecting all data. |
 | `pixi run plot` | redraw the plots of the newest `results/dataset-*` folder. Runs locally, needs no VPN. |
 
@@ -28,18 +28,49 @@ Talapas commands need the UO VPN.
 | `pixi run batch sweep-gpu [flags]` | the CUDA version at every size, on one A100 80GB PCIe. `gpu.cu` picks each kernel's block count, so there is one configuration per size. Writes `output/timing.csv`. |
 | `pixi run batch profile-gpu` | Nsight Compute (`ncu`) memory bandwidth of the three CUDA kernels at every size. Writes `output/ncu_pc<size>.csv`. |
 | `pixi run collect [--yes] [--allow-dirty]` | `data` without the plots |
-| `pixi run build` | configure and build `ts_serial` and `ts_omp` into `build/` |
+| `pixi run build` | configure and build `ts_serial`, `ts_omp` and `ts_verify` into `build/` |
+| `pixi run verify` | build if needed, check the physics (Poisson solver, plasma frequency, conservation, growth rates). Ends with `all passed 0` |
 | `pixi run hybrid`, `pixi run gpu` | refuse, tell you to use `remote hybrid` or `remote gpu` |
+
+## Program options
+
+With no flags each program runs the paper's three cases (A = 0.0, 0.1, 0.5) at 100 particles per cell, writes the phase space and field CSV files into `output/viz-paper/` (see Visualization data), and prints the energy table and the loop time. The grid is always 512 cells, so the problem size is set by particles per cell.
+
+| Flag | What it does |
+| --- | --- |
+| `--per-cell N` | particles per cell, 1 to 51200 (default 100). 100 is 51k particles, 6400 is 3.3M, 51200 is 26M |
+| `--amplitude A` | run only this amplitude, 0.0, 0.1 or 0.5 (default: all three) |
+| `--no-csv` | write no files. Use it for any timing run, since the loop time includes file writing and each phase CSV is about 440 MB at 26M particles |
+
+```
+pixi run serial --amplitude 0.5
+pixi run omp --per-cell 6400 --no-csv
+./build/ts_omp --per-cell 51200 --amplitude 0.5 --no-csv
+```
+
+The end of each case prints `loop time ... s, ... million particle updates/s`. It covers the 2000 steps only, not the setup. With MPI it is rank 0's time.
+
+Checkpoint timing is separate and starts with a word instead of a flag. `save` writes the t = 0 and t = 25 states into `snap/`, and `time` loads one and times only the steps, split into push, deposit, solve and measure, and appends a row to `output/timing.csv` (`TS_TIMING_FILE` overrides the path):
+
+```
+./build/ts_serial save 0.5 6400          # serial or omp only
+./build/ts_omp time 0.5 6400 25 100      # A, per cell, start time (0 or 25), steps
+```
 
 ## Large runs
 
-Use `batch`. Any flag you add is passed straight to Slurm (`sbatch`), overriding the defaults in `slurm/<target>.sbatch`. Add `--detach` to submit and return immediately, then check with `pixi run results`.
+Use `batch`. Flags before `--` go to Slurm (`sbatch`), overriding the defaults in `slurm/<target>.sbatch`. Flags after `--` go to the program, the same ones listed under [Program options](#program-options). Add `--detach` to submit and return immediately, then check with `pixi run results`.
 
 ```
 pixi run batch hybrid --nodes 4 --ntasks-per-node 8 --cpus-per-task 4 --time 02:00:00
 pixi run batch hybrid --nodes 8 --ntasks-per-node 16 --partition computelong --time 3-00:00:00 --detach
 pixi run batch omp --cpus-per-task 32 --exclusive
+pixi run batch omp --cpus-per-task 16 --exclusive -- --per-cell 6400 --amplitude 0.5 --no-csv
+pixi run remote hybrid -- --per-cell 1600 --no-csv
 ```
+
+- Program flags may only contain letters, digits and `. _ = + -`, anything else is refused before connecting.
+- `remote` takes program flags too, but not Slurm flags. Its node is fixed at 8 CPUs, and big runs there are slow and get no saved output, so use `batch` for anything above a few hundred particles per cell.
 
 - `--nodes`, `--ntasks-per-node` (MPI ranks per node), `--cpus-per-task` (OpenMP threads per rank), `--time` (`D-HH:MM:SS`), `--partition` (`compute` is 1 day, `computelong` is 14 days), `--exclusive` (whole nodes, no neighbors, use it for timing).
 - OpenMP thread count is set from `--cpus-per-task` automatically.
