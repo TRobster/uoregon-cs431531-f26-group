@@ -17,7 +17,7 @@ void deposit(Grid &g, const vector<Particle> &plasma, size_t total)
 
 int main(int argc, char **argv)
 {
-    Version v = { push, deposit, measure, nullptr, 0, 1 };
+    Version v = { push, deposit, measure, nullptr, 0, 1, "serial", 1 };
 
     // save and time go to the checkpoint code, anything starting with - is a flag for the paper run
     if (argc > 1 && argv[1][0] != '-') return snapshotCommand(v, argc, argv);

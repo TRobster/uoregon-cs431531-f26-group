@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     MPI_Comm_size(MPI_COMM_WORLD, &numRanks);
 
     if (myRank == 0) cout << "ranks " << numRanks << ", omp threads " << omp_get_max_threads() << "\n" << endl;
-    Version v = { threadedPush, deposit, measureAll, gatherAll, myRank, numRanks };
+    Version v = { threadedPush, deposit, measureAll, gatherAll, myRank, numRanks, "hybrid", omp_get_max_threads() };
 
     // save and time go to the checkpoint code, anything starting with - is a flag for the paper run
     if (argc > 1 && argv[1][0] != '-')

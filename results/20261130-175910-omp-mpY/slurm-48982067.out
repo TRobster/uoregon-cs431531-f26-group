@@ -1,0 +1,13 @@
+omp threads 64
+
+snap/state_A0.5_pc51200_t25.bin, 26214400 particles
+loading 0.171 s, not included below
+100 steps, t = 25.000 to 27.500
+    push       9.562 ms/step   38.845 %
+ deposit      10.826 ms/step   43.980 %
+   solve       0.010 ms/step    0.040 %
+ measure       4.218 ms/step   17.134 %
+    loop      24.615 ms/step, 2.461 s in total
+1064.981 million particle updates/s
+KE 53.465624926461, FE 5.045866190459, momentum -0.002628899364
+worst relative energy drift since t = 0: 0.00165008

@@ -12,7 +12,7 @@ void deposit(Grid &g, const vector<Particle> &plasma, size_t total)
 int main(int argc, char **argv)
 {
     cout << "omp threads " << omp_get_max_threads() << "\n" << endl;
-    Version v = { threadedPush, deposit, threadedMeasure, nullptr, 0, 1 };
+    Version v = { threadedPush, deposit, threadedMeasure, nullptr, 0, 1, "omp", omp_get_max_threads() };
 
     // save and time go to the checkpoint code, anything starting with - is a flag for the paper run
     if (argc > 1 && argv[1][0] != '-') return snapshotCommand(v, argc, argv);

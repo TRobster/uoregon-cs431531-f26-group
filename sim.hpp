@@ -22,7 +22,7 @@ struct Energy
     double momentum;
 };
 
-double macroMass(size_t Np);
+double macroMass(const Grid &g, size_t Np);
 
 // eq. (5) with the density modulation of eq. (13)
 // builds particles first to last-1 of the full set, so ranks can each build their own slice
