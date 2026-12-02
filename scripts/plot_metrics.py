@@ -187,12 +187,14 @@ def facet_grid(rows, sizes, particles, xticks, xlabel, row_height, draw):
     return fig
 
 
-def metrics_figure(cells, sizes, particles, versions, note, path):
+METRIC_ROWS = (("speedup", "speedup over serial", 2),
+               ("efficiency", "efficiency (speedup / p)", 0),
+               ("mups", "million particle updates / s", 10),
+               ("ms", "ms per step", 10))
+
+
+def metrics_figure(cells, sizes, particles, versions, note, path, rows=METRIC_ROWS, head="Strong scaling", row_height=3.1):
     ps = sorted({c["p"] for c in cells.values() if c["version"] != "gpu"})
-    rows = (("speedup", "speedup over serial", 2),
-            ("efficiency", "efficiency (speedup / p)", 0),
-            ("mups", "million particle updates / s", 10),
-            ("ms", "ms per step", 10))
 
     def draw(ax, field, size):
         for v in versions:
@@ -215,11 +217,12 @@ def metrics_figure(cells, sizes, particles, versions, note, path):
         elif field == "ms" and serial:
             ax.plot(ps, [serial[0]["ms"] / p for p in ps], color="gray", linestyle=":")
 
-    fig = facet_grid(rows, sizes, particles, ps, "cores p (ranks x threads)", 3.1, draw)
+    fig = facet_grid(rows, sizes, particles, ps, "cores p (ranks x threads)", row_height, draw)
     handles = [Line2D([], [], color=METHOD_COLOR[v], marker="" if v == "gpu" else STYLE[v][0],
                       linestyle="none" if v == "serial" else STYLE[v][1], label=NAME[v]) for v in versions]
-    handles.append(Line2D([], [], color="gray", linestyle=":", label="ideal"))
-    finish(fig, "Strong scaling", note, path, handles, ncols=5)
+    if any(field != "mups" for field, _, _ in rows):
+        handles.append(Line2D([], [], color="gray", linestyle=":", label="ideal"))
+    finish(fig, head, note, path, handles, ncols=5)
 
 
 def size_figure(cells, sizes, particles, versions, note, path):
@@ -285,6 +288,37 @@ def all_figure(cells, sizes, particles, versions, note, path):
     finish(fig, "All versions against problem size", note, path)
 
 
+def every_run_figure(cells, gpu_cells, sizes, particles, field, ylabel, base, head, note, path):
+    """one line per run configuration (thread count, core count, block count) against problem size"""
+    maps = {"omp": "Blues", "hybrid": "Oranges", "gpu": "Greens"}
+    fig, ax = plt.subplots(figsize=(13, 8), constrained_layout=True)
+    runs = {v: core_counts(cells, v) for v in ("serial", "omp", "hybrid")}
+    if field != "efficiency":
+        # requested power of two block counts, a small size caps the large ones so their lines start later
+        runs["gpu"] = sorted({c["p"] for c in gpu_cells.values() if c["p"] & (c["p"] - 1) == 0})
+    for v, ps in runs.items():
+        source = gpu_cells if v == "gpu" else cells
+        for i, p in enumerate(ps):
+            pts = select(source, v, p=p, field=field, key="particles")
+            if not pts:
+                continue
+            color = METHOD_COLOR[v] if v == "serial" else plt.get_cmap(maps[v])(0.3 + 0.7 * i / max(1, len(ps) - 1))
+            label = {"serial": "serial, 1 core", "gpu": f"GPU, {p} block" + ("s" if p > 1 else "")}.get(v, f"{NAME[v]}, {cores(p)}")
+            ax.plot([c["particles"] for c in pts], [c[field] for c in pts], marker=STYLE[v][0],
+                    linestyle="--" if v == "hybrid" else "-", color=color, markersize=6, linewidth=1.6, label=label)
+    if field == "efficiency":
+        ax.axhline(1.0, color="gray", linestyle=":", label="ideal")
+        ax.set_ylim(0, 1.1)
+    else:
+        log_y(ax, base)
+    ax.set_ylabel(ylabel)
+    size_axis(ax, particles, sizes)
+    ax.legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5), ncols=1)
+    if runs.get("gpu"):
+        note += f"\nGPU lines above {min(sizes) * PAPER_CELLS // BLOCK_THREADS} blocks start at the second size, the smallest size allows no more"
+    finish(fig, head, note, path)
+
+
 def surface_figure(cells, sizes, particles, versions, note, path):
     kinds = [v for v in ("omp", "hybrid") if v in versions]
     fig = plt.figure(figsize=(8.5 * len(kinds), 7.5))
@@ -328,6 +362,8 @@ def gpu_figure(gpu_cells, sizes, particles, note, path):
     def draw(ax, field, size):
         pts = select(gpu_cells, "gpu", size=size, field=field)
         if not pts:
+            if field == "speedup":
+                ax.text(0.5, 0.5, "no serial run\nto compare", transform=ax.transAxes, ha="center", va="center", color="dimgray")
             return
         ax.plot([c["p"] for c in pts], [c[field] for c in pts], marker="^", color=METHOD_COLOR["gpu"], linewidth=1.8)
         errorbars(ax, pts, field, METHOD_COLOR["gpu"])
@@ -426,17 +462,31 @@ def timing_figures(note, rows, out):
                for size in {c["perCell"] for c in gpu_cells.values()}}
     cells = {k: c for k, c in cells.items() if c["version"] != "gpu" or fastest[c["perCell"]] is c}
 
-    sizes = sorted({c["perCell"] for c in cells.values()})
     particles = {c["perCell"]: c["particles"] for c in cells.values()}
+    gpu_sizes = sorted({c["perCell"] for c in gpu_cells.values()})
+    # the comparison figures keep only sizes the CPU ran, gpu-only sizes stay in the gpu figures
+    cpu_sizes = {c["perCell"] for c in cells.values() if c["version"] != "gpu"}
+    if cpu_sizes:
+        cells = {k: c for k, c in cells.items() if c["perCell"] in cpu_sizes}
+    shared_gpu = {k: c for k, c in gpu_cells.items() if not cpu_sizes or c["perCell"] in cpu_sizes}
+    sizes = sorted({c["perCell"] for c in cells.values()})
     versions = [v for v in STYLE if any(c["version"] == v for c in cells.values())]
     metrics_figure(cells, sizes, particles, versions, note, out / "metrics.png")
+    for (field, label, base), name, head in zip(METRIC_ROWS, ("speedup", "parallel_efficiency", "particle_throughput"),
+                                               ("Speedup over serial", "Parallel efficiency", "Particle throughput")):
+        shown = [v for v in versions if not (field == "efficiency" and v == "gpu")]
+        metrics_figure(cells, sizes, particles, shown, note, out / f"{name}.png", ((field, label, base),), head, 4.2)
+    for (field, label, base), name, head in zip(METRIC_ROWS, ("Speedup", "Parallel_efficiency", "Particle_throughput"),
+                                               ("Speedup over serial, every run", "Parallel efficiency, every run",
+                                                "Particle throughput, every run")):
+        every_run_figure(cells, shared_gpu, sizes, particles, field, label, base, head, note, out / f"{name}_all_runs.png")
     all_figure(cells, sizes, particles, versions, note, out / "size_all.png")
     size_figure(cells, sizes, particles, versions, note, out / "size_scaling.png")
     surface_figure(cells, sizes, particles, versions, note, out / "surface.png")
-    breakdown_figure(cells, gpu_cells, sizes, particles, note, out / "breakdown.png")
+    breakdown_figure(cells, shared_gpu, sizes, particles, note, out / "breakdown.png")
     # only data from a block-count sweep has more than one GPU configuration per size to compare
     if len({c["p"] for c in gpu_cells.values()}) > 1:
-        gpu_figure(gpu_cells, sizes, particles, note, out / "gpu_blocks.png")
+        gpu_figure(gpu_cells, gpu_sizes, particles, note, out / "gpu_blocks.png")
 
 
 def main():

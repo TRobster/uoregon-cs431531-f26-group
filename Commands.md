@@ -91,7 +91,7 @@ pixi run batch gpu -- time 0.5 51200 25 100
 
 | Setting | Default |
 | --- | --- |
-| sizes (perCell) | 100, 1600, 6400 (51k, 819k and 3.3M particles), the same for `sweep`, `sweep-hybrid` and `sweep-split`. `sweep-gpu` and `profile-gpu` use 100, 400, 1600, 6400, 25600, 51200, so 100, 1600 and 6400 compare with the CPU |
+| sizes (perCell) | 100, 1600, 6400, 51200 (51k, 819k, 3.3M and 26M particles), the same for `sweep`, `sweep-hybrid` and `sweep-split`. `sweep-gpu` and `profile-gpu` use 100, 400, 1600, 6400, 25600, 51200 |
 | serial | 1 thread, one node |
 | omp threads | 1, 2, 4, 8, 16, 32, 64, one node |
 | hybrid | 2 nodes x 32 cores, 4 threads per rank, 2, 4, 8, 16 ranks (8 to 64 cores, half the ranks on each node). Set with `HYBRID_RANKS`, `HYBRID_THREADS`, `HYBRID_NODES`, `HYBRID_NODE_CORES` |

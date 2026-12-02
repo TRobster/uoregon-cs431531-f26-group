@@ -30,9 +30,8 @@ case $PLAN in
   *)            NODE_CORES=${NODE_CORES:-64} ;;
 esac
 NCU_METRICS=gpu__time_duration.sum,dram__bytes_read.sum,dram__bytes_write.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,sm__throughput.avg.pct_of_peak_sustained_elapsed
-# Every CPU plan (scaling, hybrid and split) uses the same sizes, so all CPU rows compare directly. The CPU stops at
-# 6400, the GPU keeps the large sizes where it pulls ahead, and its 100, 1600 and 6400 line up with the CPU.
-CPU_SIZES=100:1600:6400
+# every CPU plan (scaling, hybrid and split) uses the same sizes so all CPU rows compare directly, the GPU keeps the full ladder
+CPU_SIZES=100:1600:6400:51200
 case $PLAN in
   gpu|ncu) SIZES=${SIZES:-100:400:1600:6400:25600:51200} ;;
   *)       SIZES=${SIZES:-$CPU_SIZES} ;;

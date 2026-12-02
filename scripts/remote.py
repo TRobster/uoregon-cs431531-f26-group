@@ -25,6 +25,8 @@ LF_ONLY = {".sh", ".sbatch"}
 TARGETS = ("serial", "omp", "hybrid", "gpu")
 BATCH_TARGETS = TARGETS + ("sweep", "sweep-hybrid", "sweep-split", "sweep-gpu", "profile-gpu")
 COLLECT_TARGETS = ("serial", "sweep", "sweep-hybrid", "sweep-split", "sweep-gpu", "profile-gpu")
+GPU_TARGETS = ("sweep-gpu", "profile-gpu")
+SNAP_SIZES = (100, 1600, 6400, 51200)
 # program flags after -- travel through ssh and a shell variable, so only plain characters are allowed
 SAFE_ARG = re.compile(r"^[A-Za-z0-9._=+-]+$")
 
@@ -242,12 +244,17 @@ def read_collect():
     return [tuple(line.split()) for line in COLLECT_STATE.read_text().splitlines()]
 
 
-def submit_collect():
+def checkpoints_ready():
+    names = " ".join(f"twostream-snap/state_A0.5_pc{pc}_t25.bin" for pc in SNAP_SIZES)
+    return ssh(f"ls {names}").returncode == 0
+
+
+def submit_collect(targets, parallel):
     jobs = []
     try:
-        for target in COLLECT_TARGETS:
-            # one job at a time, they share the checkpoints in ~/twostream-snap
-            extra = [f"--dependency=afterok:{jobs[-1][2]}"] if jobs else []
+        for target in targets:
+            # a job writes a missing checkpoint in ~/twostream-snap, so jobs run one at a time unless all exist
+            extra = [f"--dependency=afterok:{jobs[-1][2]}"] if jobs and not parallel else []
             stamp, job, version = submit(target, extra)
             jobs.append((target, stamp, job, version))
             COLLECT_STATE.write_text("".join(" ".join(j) + "\n" for j in jobs))
@@ -262,11 +269,12 @@ def build_dataset(jobs):
     out = {target: ROOT / "results" / stamp / "output" for target, stamp in stamps.items()}
     dest = ROOT / "results" / f"dataset-{jobs[0][1]}"
     dest.mkdir(parents=True, exist_ok=True)
-    pairs = [(out["sweep"] / "timing.csv", "timing_cpu.csv"), (out["sweep-hybrid"] / "timing.csv", "timing_hybrid.csv"),
-             (out["sweep-gpu"] / "timing.csv", "timing_gpu.csv")]
+    pairs = [(out["sweep"] / "timing.csv", "timing_cpu.csv"), (out["sweep-hybrid"] / "timing.csv", "timing_hybrid.csv")]
     # not named timing_*.csv, so plot_metrics leaves it out: its five 64 core hybrid layouts would mix into the scaling figures
     pairs += [(out["sweep-split"] / "timing.csv", "split_cpu.csv")]
-    pairs += [(f, f.name) for f in sorted(out["profile-gpu"].glob("ncu_pc*.csv"))]
+    if "sweep-gpu" in out:
+        pairs += [(out["sweep-gpu"] / "timing.csv", "timing_gpu.csv")]
+        pairs += [(f, f.name) for f in sorted(out["profile-gpu"].glob("ncu_pc*.csv"))]
     for src, name in pairs:
         if not src.is_file():
             die(f"missing {src}")
@@ -283,7 +291,7 @@ def build_dataset(jobs):
     say(f"dataset in {dest.relative_to(ROOT)}/")
 
 
-def cmd_collect(yes, allow_dirty):
+def cmd_collect(yes, allow_dirty, cpu_only):
     if COLLECT_STATE.exists():
         jobs = read_collect()
         say(f"resuming the collection started earlier ({len(jobs)} jobs). To discard it, delete {COLLECT_STATE.name} and scancel the jobs")
@@ -291,10 +299,15 @@ def cmd_collect(yes, allow_dirty):
         version = git_version()
         if version.endswith("-dirty") and not allow_dirty:
             die("uncommitted changes, so the data could not be reproduced from a commit. Commit first, or pass --allow-dirty")
-        say("this submits, one after another: serial (paper run for the viz data, seconds), sweep (serial and OpenMP, one 64 core node, up to 2 h), sweep-hybrid and sweep-split (OpenMPI, 2 nodes x 32 cores, up to 30 min each), sweep-gpu (A100, up to 40 min), profile-gpu (A100, up to 30 min)")
+        targets = [t for t in COLLECT_TARGETS if not (cpu_only and t in GPU_TARGETS)]
+        check_connection()
+        parallel = checkpoints_ready()
+        say(f"this submits {', '.join(targets)}, " + ("all at once, the checkpoints already exist" if parallel else "one after another, some checkpoints are missing"))
+        say("limits: serial seconds, sweep (one 64 core node) up to 2 h, sweep-hybrid and sweep-split (2 nodes x 32 cores) up to 30 min each"
+            + ("" if cpu_only else ", sweep-gpu (A100) up to 40 min, profile-gpu (A100) up to 30 min"))
         if not yes and input("[remote] submit on the shared class allocation? [y/N] ").strip().lower() != "y":
             die("not submitted")
-        jobs = submit_collect()
+        jobs = submit_collect(targets, parallel)
         say(f"submitted {len(jobs)} jobs (Ctrl-C is safe, run the same command again to resume)", flush=True)
 
     for i, (target, stamp, job, _) in enumerate(jobs):
@@ -400,6 +413,7 @@ def main():
     collect = sub.add_parser("collect")
     collect.add_argument("--yes", action="store_true")
     collect.add_argument("--allow-dirty", action="store_true")
+    collect.add_argument("--cpu-only", action="store_true")
     args, extra = parser.parse_known_args(own)
 
     if extra and args.cmd != "batch":
@@ -415,7 +429,7 @@ def main():
     elif args.cmd == "results":
         cmd_results()
     elif args.cmd == "collect":
-        cmd_collect(args.yes, args.allow_dirty)
+        cmd_collect(args.yes, args.allow_dirty, args.cpu_only)
     else:
         cmd_setup()
 
