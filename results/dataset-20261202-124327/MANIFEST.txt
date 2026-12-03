@@ -1,0 +1,16 @@
+CPU only dataset, no GPU. Assembled by hand from three batch runs (pixi run collect was not used).
+
+file               source folder                       slurm job  commit          nodes
+timing_cpu.csv     results/20261202-091403 (sweep)     49092260   9754935         n0116, whole node, --mem=0 (clean)
+timing_hybrid.csv  results/20261202-124327 (sweep-hybrid) 49101267  617aae6-dirty  n0195 + n0196, 2 x 32 cores, --mem=32G (shared)
+split_cpu.csv      results/20261202-124332 (sweep-split)  49101268  617aae6-dirty  n0116 + n0131, 2 x 32 cores, --mem=32G (shared)
+viz-paper/         results/20261202-091338 (serial)    49092257   9754935
+
+timing_cpu.csv keeps only serial and OpenMP rows with at most 64 cores at perCell 100, 1600, 6400, 51200.
+The CPU kernels (particle.cpp, sim.cpp, threaded.cpp) are the same at 9754935 and 617aae6.
+617aae6-dirty: the only uncommitted change used on Talapas is CPU_SIZES=100:1600:6400:51200 in scripts/sweep.sh.
+
+GPU, added afterwards:
+timing_gpu.csv     results/20261202-091421 (sweep-gpu)    49092298  9754935   n0160, NVIDIA A100 80GB PCIe, blocks 1 to 1024, perCell 100 to 51200
+ncu_pc*.csv        results/20261202-091437 (profile-gpu)  49092317  9754935   n0160, Nsight Compute
+The GPU rows come from the GPU code at 9754935, before the shared memory gpu.cu (d38ddbe). The plots use the fastest block count per size.
