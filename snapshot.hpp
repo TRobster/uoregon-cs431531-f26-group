@@ -227,7 +227,7 @@ inline void runSteps(const Version &v, SnapHeader &h, Grid &g, vector<Particle> 
 
 inline void saveSnapshots(const Version &v, const Setup &setup)
 {
-    if (v.ranks > 1 || v.attach) throw runtime_error("save needs a single process on the host, use ts_serial or ts_omp");
+    if (v.ranks > 1) throw runtime_error("save needs a single process on the host, use ts_serial or ts_omp");
     makeDir(SNAP_DIR);
 
     // never replace a checkpoint by accident, earlier timings may depend on it
@@ -283,7 +283,6 @@ inline void timeSnapshot(const Version &v, const Setup &setup, int start, int st
     double before = wallTime();
     SnapHeader h = loadState(name, snapHeader(gnarl, setup, start), gnarl, plasma, v.rank, v.ranks);
     double loading = wallTime() - before;
-    if (v.attach) v.attach(gnarl, plasma);
     checkKernels(v, h, gnarl, plasma);
 
     double times[4] = { 0.0, 0.0, 0.0, 0.0 };

@@ -11,7 +11,6 @@ struct Version
     int ranks;
     const char *name;
     int threads;
-    void (*attach)(const Grid &g, vector<Particle> &plasma);
 };
 
 // most particles per cell we allow, 51200 x 512 cells = 26,214,400 particles (419 MB)

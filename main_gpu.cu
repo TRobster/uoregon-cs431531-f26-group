@@ -28,7 +28,7 @@ int main(int argc, char **argv)
     cout << "gpu " << gpu.name << "\n" << endl;
 
     // "gpu" and 1 (one GPU) label this version's rows in output/timing.csv. gpu.cu picks each kernel's block
-    // count itself and copies the particles to the GPU on first use, so there is no attach step.
+    // count itself and copies the particles to the GPU on first use.
     Version v = { gpuPush, deposit, gpuMeasure, nullptr, 0, 1, "gpu", 1 };
     return snapshotCommand(v, argc, argv);
 }

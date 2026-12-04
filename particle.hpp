@@ -90,9 +90,3 @@ class Grid
 
 // kept copyable with memcpy so a vector of particles can go straight to a device or an MPI buffer
 static_assert(is_trivially_copyable<Particle>::value, "Particle must stay trivially copyable");
-
-struct vel
-{
-    float vx;
-
-};
