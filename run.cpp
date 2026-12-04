@@ -6,7 +6,6 @@
 #include <filesystem>
 #include <cstdlib>
 
-const double T_END = 50.0;
 const int PRINT_EVERY = 200;
 
 static string tag(double A, int step)
@@ -16,11 +15,16 @@ static string tag(double A, int step)
     return s.str();
 }
 
+void makeDir(const string &path)
+{
+    filesystem::create_directories(path);
+}
+
 static string vizPath(const string &name)
 {
     const char *dir = getenv("TS_VIZ_DIR");
     string d = dir ? dir : "output/viz-paper";
-    filesystem::create_directories(d);
+    makeDir(d);
     return d + "/" + name;
 }
 
@@ -78,6 +82,16 @@ double readNumber(const char *text)
     return (end == text || *end != '\0') ? -1.0 : value;
 }
 
+bool validAmplitude(double A)
+{
+    return A == 0.0 || A == 0.1 || A == 0.5;
+}
+
+bool validPerCell(double perCell)
+{
+    return perCell >= 1 && perCell <= MAX_PER_CELL && perCell == floor(perCell);
+}
+
 // prints how to call the program, only on rank 0 so MPI runs don't print it once per rank
 static bool usage(const char *prog, bool root)
 {
@@ -106,13 +120,13 @@ bool parseRunOptions(int argc, char **argv, RunOptions &opts, bool root)
         else if (arg == "--per-cell" && i + 1 < argc)
         {
             double n = readNumber(argv[++i]);
-            if (!(n >= 1 && n <= MAX_PER_CELL && n == floor(n))) return usage(argv[0], root);
+            if (!validPerCell(n)) return usage(argv[0], root);
             opts.perCell = (int)n;
         }
         else if (arg == "--amplitude" && i + 1 < argc)
         {
             double A = readNumber(argv[++i]);
-            if (!(A == 0.0 || A == 0.1 || A == 0.5)) return usage(argv[0], root);
+            if (!validAmplitude(A)) return usage(argv[0], root);
             opts.amplitudes = { A };
         }
         else

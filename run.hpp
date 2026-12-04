@@ -30,8 +30,16 @@ bool parseRunOptions(int argc, char **argv, RunOptions &opts, bool root);
 // seconds on a steady clock, only the difference between two calls means anything
 double wallTime();
 
+// creates the folder and any missing parent folders, does nothing if it already exists
+void makeDir(const string &path);
+
 // returns -1 if text is not a plain number
 double readNumber(const char *text);
+
+// the inputs the paper run and the checkpoints accept: one of the paper's three amplitudes,
+// and a whole number of particles per cell from 1 to MAX_PER_CELL
+bool validAmplitude(double A);
+bool validPerCell(double perCell);
 
 size_t sliceStart(size_t total, int rank, int ranks);
 

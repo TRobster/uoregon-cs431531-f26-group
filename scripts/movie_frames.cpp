@@ -61,7 +61,7 @@ int main(int argc, char **argv)
     Grid g(PAPER_L, PAPER_N);
     size_t total = (size_t)s.perCell * g.retCells();
     vector<Particle> plasma = initParticles(g, s);
-    int steps = (int)round(50.0 / DT);   // T_END in run.cpp
+    int steps = (int)round(T_END / DT);
 
     FILE *f = fopen(argv[2], "wb");
     if (!f)
@@ -81,16 +81,12 @@ int main(int argc, char **argv)
     fwrite(&h, sizeof(h), 1, f);
 
     // the same order as run.cpp and main_serial.cpp: deposit and solve once, then push, deposit, solve each step
-    g.depositCharge(plasma, total);
-    g.addBackground();
+    g.deposit(plasma);
     g.fieldSolve();
     writeFrame(f, 0, g, plasma, total);
     for (int step = 1; step <= steps; step++)
     {
-        for (size_t p = 0; p < plasma.size(); p++) pushParticle(g, plasma[p]);
-        g.depositCharge(plasma, total);
-        g.addBackground();
-        g.fieldSolve();
+        advance(g, plasma);
         if (step % every == 0) writeFrame(f, step, g, plasma, total);
     }
 

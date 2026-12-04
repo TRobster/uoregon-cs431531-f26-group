@@ -6,11 +6,6 @@
 #include <stdexcept>
 #include <stdint.h>
 #include <string.h>
-#ifdef _WIN32
-#include <direct.h>
-#else
-#include <sys/stat.h>
-#endif
 
 // Checkpoints, so a code change can be timed without repeating the setup or the run up to t=25.
 //
@@ -29,7 +24,6 @@
 const char SNAP_MAGIC[8] = "TSSNAP1";
 const char *const SNAP_DIR = "snap";
 const int SNAP_STEP = (int)round(25.0 / DT); // the t=25 checkpoint
-const int SNAP_MAX_PER_CELL = 51200;         // 26,214,400 particles, 419 MB per file
 
 struct SnapHeader
 {
@@ -190,15 +184,6 @@ inline void checkKernels(const Version &v, const SnapHeader &h, const Grid &g, c
     closeTo("momentum from measure", e.momentum, h.energy.momentum);
 }
 
-inline void makeDir(const char *name)
-{
-#ifdef _WIN32
-    _mkdir(name);
-#else
-    mkdir(name, 0755);
-#endif
-}
-
 // the loop in run(), without the output. Updates h and adds the seconds spent in each part to times.
 inline void runSteps(const Version &v, SnapHeader &h, Grid &g, vector<Particle> &plasma, int steps, double times[4])
 {
@@ -321,15 +306,15 @@ inline int snapshotCommand(const Version &v, int argc, char **argv)
     double steps = argc > 5 ? readNumber(argv[5]) : 100.0;
 
     if (!(saving || timing)
-        || !(A == 0.0 || A == 0.1 || A == 0.5)
-        || !(perCell >= 1.0 && perCell <= SNAP_MAX_PER_CELL && perCell == floor(perCell))
+        || !validAmplitude(A)
+        || !validPerCell(perCell)
         || !(t == 0.0 || t == 25.0)
         || !(steps >= 1.0 && steps <= 1e6 && steps == floor(steps)))
     {
         cerr << "usage: " << argv[0] << " save <A> <perCell>\n"
              << "       " << argv[0] << " time <A> <perCell> <t> [steps]\n"
              << "  A        0.0, 0.1 or 0.5\n"
-             << "  perCell  1 to " << SNAP_MAX_PER_CELL << ", 100 is 51k particles, 6400 is 3.3M, 51200 is 26M\n"
+             << "  perCell  1 to " << MAX_PER_CELL <<", 100 is 51k particles, 6400 is 3.3M, 51200 is 26M\n"
              << "  t        0 or 25\n"
              << "  steps    number of steps to time, default 100" << endl;
         return 1;

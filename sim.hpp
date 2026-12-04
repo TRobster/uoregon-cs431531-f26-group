@@ -4,6 +4,9 @@
 // Table 1 of the paper
 const double DT = 0.025;
 
+// the paper run goes from t = 0 to T_END, which is 2000 steps
+const double T_END = 50.0;
+
 // the paper does not give these, chosen so v_max * dt stays well below h
 struct Setup
 {
@@ -31,6 +34,9 @@ vector<Particle> initParticles(const Grid &g, const Setup &s);
 
 // eqs. (7) to (10) for one particle, with the current E
 void pushParticle(const Grid &g, Particle &p);
+
+// pushParticle for every particle, one after another
+void serialPush(const Grid &g, vector<Particle> &plasma);
 
 // push every particle, then eqs. (4), (11), (12) for the new E
 void advance(Grid &g, vector<Particle> &plasma);

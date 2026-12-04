@@ -211,6 +211,7 @@ static void plasmaOscillation()
 static void conservation()
 {
     double amplitudes[] = { 0.0, 0.1, 0.5 };
+    int steps = (int)round(T_END / DT);
     for (double A : amplitudes)
     {
         Setup s;
@@ -221,7 +222,7 @@ static void conservation()
         Energy e0 = measure(g, plasma, plasma.size());
         double E0 = e0.kinetic + e0.field;
         double drift = 0.0, momDrift = 0.0;
-        for (int step = 1; step <= 2000; step++)
+        for (int step = 1; step <= steps; step++)
         {
             advance(g, plasma);
             Energy e = measure(g, plasma, plasma.size());

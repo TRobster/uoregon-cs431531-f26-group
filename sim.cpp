@@ -68,12 +68,17 @@ void pushParticle(const Grid &g, Particle &p)
     p.updatePOS(p.retVel() * DT, g);
 }
 
-void advance(Grid &g, vector<Particle> &plasma)
+void serialPush(const Grid &g, vector<Particle> &plasma)
 {
     for (size_t p = 0; p < plasma.size(); p++)
     {
         pushParticle(g, plasma[p]);
     }
+}
+
+void advance(Grid &g, vector<Particle> &plasma)
+{
+    serialPush(g, plasma);
     g.deposit(plasma);
     g.fieldSolve();
 }

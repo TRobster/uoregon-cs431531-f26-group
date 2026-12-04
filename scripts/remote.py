@@ -26,7 +26,6 @@ TARGETS = ("serial", "omp", "hybrid", "gpu")
 BATCH_TARGETS = TARGETS + ("sweep", "sweep-hybrid", "sweep-split", "sweep-gpu", "profile-gpu")
 COLLECT_TARGETS = ("serial", "sweep", "sweep-hybrid", "sweep-split", "sweep-gpu", "profile-gpu")
 GPU_TARGETS = ("sweep-gpu", "profile-gpu")
-SNAP_SIZES = (100, 1600, 6400, 51200)
 # program flags after -- travel through ssh and a shell variable, so only plain characters are allowed
 SAFE_ARG = re.compile(r"^[A-Za-z0-9._=+-]+$")
 
@@ -244,8 +243,17 @@ def read_collect():
     return [tuple(line.split()) for line in COLLECT_STATE.read_text().splitlines()]
 
 
+def checkpoint_sizes():
+    # every size a sweep needs a checkpoint for, read from the SIZES lists in sweep.sh so there is only one list
+    text = (ROOT / "scripts" / "sweep.sh").read_text()
+    return sorted({int(pc) for sizes in re.findall(r"SIZES=(?:\$\{SIZES:-)?([0-9][0-9:]*)", text) for pc in sizes.split(":")})
+
+
 def checkpoints_ready():
-    names = " ".join(f"twostream-snap/state_A0.5_pc{pc}_t25.bin" for pc in SNAP_SIZES)
+    sizes = checkpoint_sizes()
+    if not sizes:
+        return False  # the sizes could not be read, so the jobs run one after another, which is always safe
+    names = " ".join(f"twostream-snap/state_A0.5_pc{pc}_t25.bin" for pc in sizes)
     return ssh(f"ls {names}").returncode == 0
 
 
