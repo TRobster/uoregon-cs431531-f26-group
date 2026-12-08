@@ -17,6 +17,7 @@ build = { cmd = "cmake --build build", depends-on = ["configure"] }
 serial = { cmd = "./build/ts_serial", depends-on = ["build"] }
 verify = { cmd = "./build/ts_verify", depends-on = ["build"] }
 omp = { cmd = "./build/ts_omp", depends-on = ["build"], env = { OMP_NUM_THREADS = "4" } }
+volume = { cmd = "mkdir -p output && ./build/ts_volume 0.5 output/volume_A0.5.bin", depends-on = ["build"] }
 
 data = { depends-on = [{ task = "collect", environment = "remote" }, { task = "plot", environment = "plot" }] }
 
@@ -42,6 +43,17 @@ matplotlib = "*"
 [feature.plot.tasks]
 plot = "python scripts/plot_metrics.py"
 
+[feature.viz.dependencies]
+python = "*"
+numpy = "*"
+pyvista = "*"
+imageio = "*"
+imageio-ffmpeg = "*"
+
+[feature.viz.tasks]
+movie3d = "python scripts/plot_movie_3d.py output/volume_A0.5.bin results/movies/twostream_3d_A0.5.mp4"
+
 [environments]
+viz = { features = ["viz"], no-default-feature = true }
 remote = { features = ["remote"], no-default-feature = true }
 plot = { features = ["plot"], no-default-feature = true }
