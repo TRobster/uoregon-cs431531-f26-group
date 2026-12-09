@@ -4,6 +4,13 @@
 // Cell i spans [x_i, x_i+1) where x_i = i * h. Node n is the same point as node 0.
 
 
+/*
+Authors: Hayden Rivas, Trevor Robbins, Greg Morrison
+Class: CS431 
+Professor: Choi
+Project: Data Structures of Codebase
+*/
+
 Particle::Particle()
     {
         x = 0;

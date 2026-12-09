@@ -1,5 +1,12 @@
 #include "threaded.hpp"
 
+/*
+Authors: Hayden Rivas, Trevor Robbins, Greg Morrison
+Class: CS431 
+Professor: Choi
+Project: OpenMP Parallel Port of Code
+*/
+
 void threadedPush(const Grid &g, vector<Particle> &plasma)
 {
     int count = (int)plasma.size();

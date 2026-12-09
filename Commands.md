@@ -27,8 +27,8 @@ Talapas commands need the UO VPN.
 | `pixi run batch sweep [flags]` | strong scaling sweep for serial and OpenMP on one 64 core node. Writes `output/timing.csv`, which comes back in `results/<timestamp>/output/`. See Timing sweep. |
 | `pixi run batch sweep-hybrid [flags]` | strong scaling sweep for the OpenMPI (hybrid) version on 2 nodes x 32 cores, at the same sizes as `sweep`. Writes `output/timing.csv`. See Timing sweep. |
 | `pixi run batch sweep-split [flags]` | the hybrid version at 64 cores (2 nodes x 32) split five ways between ranks and threads, at the same sizes as `sweep`. Writes `output/timing.csv`. See Timing sweep. |
-| `pixi run batch sweep-gpu [flags]` | the CUDA version at every size, on one A100 80GB PCIe. `gpu.cu` picks each kernel's block count, so there is one configuration per size. Writes `output/timing.csv`. |
-| `pixi run batch profile-gpu` | Nsight Compute (`ncu`) memory bandwidth of the three CUDA kernels at every size. Writes `output/ncu_pc<size>.csv`. |
+| `pixi run batch sweep-gpu [flags]` | the CUDA version at every size, on one A100 80GB PCIe, with each kernel limited to 1, 2, 4, ... 1024 thread blocks of 256 threads (`GPU_BLOCK_LIST`). The plots use the fastest block count of each size. Writes `output/timing.csv`, with the block limit in the `threads` column. |
+| `pixi run batch profile-gpu` | Nsight Compute (`ncu`) memory bandwidth of the three CUDA kernels at every size, at the default limit of 1024 blocks. Writes `output/ncu_pc<size>.csv`. |
 | `pixi run collect [--yes] [--allow-dirty]` | `data` without the plots |
 | `pixi run build` | configure and build `ts_serial`, `ts_omp` and `ts_verify` into `build/` |
 | `pixi run verify` | build if needed, check the physics (Poisson solver, plasma frequency, conservation, growth rates). Ends with `all passed 0` |
@@ -83,6 +83,11 @@ pixi run remote hybrid -- --per-cell 1600 --no-csv
 pixi run remote gpu -- time 0.5 400 25 100
 pixi run batch gpu -- time 0.5 51200 25 100
 ```
+- `ts_gpu` runs every kernel with one thread block of 256 threads per 256 particles, but at most 1024 blocks. Each thread then loops over every (blocks x 256)-th particle. The environment variable `GPU_BLOCKS` (1 to 65535) changes the limit, and the `threads` column of `output/timing.csv` records it:
+
+```
+pixi run batch gpu --export=ALL,GPU_BLOCKS=64 -- time 0.5 51200 25 100
+```
 - The hybrid defaults are 1 node, 2 ranks, 4 threads, 10 minutes. Raise `--time` for anything real, jobs are killed at the limit.
 
 ## Timing sweep
@@ -95,6 +100,7 @@ pixi run batch gpu -- time 0.5 51200 25 100
 | serial | 1 thread, one node |
 | omp threads | 1, 2, 4, 8, 16, 32, 64, one node |
 | hybrid | 2 nodes x 32 cores, 4 threads per rank, 2, 4, 8, 16 ranks (8 to 64 cores, half the ranks on each node). Set with `HYBRID_RANKS`, `HYBRID_THREADS`, `HYBRID_NODES`, `HYBRID_NODE_CORES` |
+| gpu blocks | 1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024 thread blocks per kernel, for `sweep-gpu`. Set with `GPU_BLOCK_LIST` |
 
 The script reads these variables, pass them with `--export=ALL,...` (separate sizes with colons):
 

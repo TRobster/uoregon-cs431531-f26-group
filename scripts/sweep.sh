@@ -29,6 +29,9 @@ case $PLAN in
   hybrid|split) NODE_CORES=${NODE_CORES:-$HYBRID_NODE_CORES} ;;
   *)            NODE_CORES=${NODE_CORES:-64} ;;
 esac
+# the gpu plan times ts_gpu with each kernel limited to each of these block counts (GPU_BLOCKS), the ncu plan
+# profiles only the default limit of 1024
+GPU_BLOCK_LIST=${GPU_BLOCK_LIST:-1:2:4:8:16:32:64:128:256:512:1024}
 NCU_METRICS=gpu__time_duration.sum,dram__bytes_read.sum,dram__bytes_write.sum,dram__throughput.avg.pct_of_peak_sustained_elapsed,sm__throughput.avg.pct_of_peak_sustained_elapsed
 # every CPU plan (scaling, hybrid and split) uses the same sizes so all CPU rows compare directly, the GPU keeps the full ladder
 CPU_SIZES=100:1600:6400:51200
@@ -44,8 +47,8 @@ export OMP_PLACES=cores
 
 configs() {
   case $PLAN in
-    # ts_gpu picks each kernel's block count itself (gpu.cu), so there is one configuration per size
-    gpu) echo "gpu 1 1" ;;
+    # for the gpu the third column is the block limit, not threads
+    gpu) for b in ${GPU_BLOCK_LIST//:/ }; do echo "gpu 1 $b"; done ;;
     hybrid) for r in ${HYBRID_RANKS//:/ }; do echo "hybrid $r $HYBRID_THREADS"; done ;;
     # all 64 cores of the two nodes, split five ways between ranks and threads
     split) printf 'hybrid %s\n' "64 1" "16 4" "8 8" "4 16" "2 32" ;;
@@ -123,7 +126,7 @@ for pc in ${SIZES//:/ }; do
     if [ "$bin" = hybrid ]; then nodes=$HYBRID_NODES; fi
     for rep in $(seq "$REPS"); do
       echo "== $bin ranks $ranks threads $threads perCell $pc repeat $rep"
-      NODES=$nodes OMP_NUM_THREADS=$cpus step $((ranks * cpus)) -n"$ranks" -c"$cpus" --cpu-bind=cores ${gpu_flag[@]+"${gpu_flag[@]}"} "./build/ts_$bin" time "$A" "$pc" "$START" "$STEPS"
+      GPU_BLOCKS=$threads NODES=$nodes OMP_NUM_THREADS=$cpus step $((ranks * cpus)) -n"$ranks" -c"$cpus" --cpu-bind=cores ${gpu_flag[@]+"${gpu_flag[@]}"} "./build/ts_$bin" time "$A" "$pc" "$START" "$STEPS"
     done
   done
 done
