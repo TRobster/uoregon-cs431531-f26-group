@@ -1,0 +1,69 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{gonzalez2026}
+\citation{gonzalez2026}
+\citation{birdsall1991}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Instability over time: Phase space of the two stream instability in our simulation ($A = 0.5$, 51200 particles). At $t = 0$, the two beams move in opposite directions. By $t = 50$, they have rolled up into vortices and mixed.}}{1}{figure.1}\protected@file@percent }
+\newlabel{fig:phase}{{1}{1}{Instability over time: Phase space of the two stream instability in our simulation ($A = 0.5$, 51200 particles). At $t = 0$, the two beams move in opposite directions. By $t = 50$, they have rolled up into vortices and mixed}{figure.1}{}}
+\@writefile{lof}{\contentsline {subfigure}{\numberline{(a)}{\ignorespaces {$t = 0$}}}{1}{subfigure.1.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {subfigure}{\numberline{(b)}{\ignorespaces {$t = 50$}}}{1}{subfigure.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Methodology}{1}{section.2}\protected@file@percent }
+\citation{gonzalez2026}
+\citation{gonzalez2026}
+\citation{gonzalez2026}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {1}{\ignorespaces Push (Eqs.~7--10 of~\cite  {gonzalez2026})}}{2}{algorithm.1}\protected@file@percent }
+\newlabel{alg:push}{{1}{2}{Methodology}{algorithm.1}{}}
+\newlabel{eq:weights}{{2}{2}{Methodology}{section.2}{}}
+\newlabel{eq:gather}{{{7}}{2}{Methodology}{AMS.5}{}}
+\newlabel{eq:push-v}{{{8}}{2}{Methodology}{AMS.6}{}}
+\newlabel{eq:push-x}{{{9}}{2}{Methodology}{AMS.7}{}}
+\newlabel{eq:wrap}{{{10}}{2}{Methodology}{AMS.8}{}}
+\newlabel{eq:rho}{{{4}}{2}{Methodology}{AMS.9}{}}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {2}{\ignorespaces Deposit (Eq.~4 of~\cite  {gonzalez2026})}}{2}{algorithm.2}\protected@file@percent }
+\newlabel{alg:deposit}{{2}{2}{Methodology}{algorithm.2}{}}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {3}{\ignorespaces Measure (conservation check, Section~4.1 of~\cite  {gonzalez2026})}}{2}{algorithm.3}\protected@file@percent }
+\newlabel{alg:measure}{{3}{2}{Methodology}{algorithm.3}{}}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {4}{\ignorespaces One time step in the parallel versions. Particles never move between ranks or off the GPU, so only grid arrays of $N$ values and the energy sums are communicated.}}{3}{algorithm.4}\protected@file@percent }
+\newlabel{alg:step-par}{{4}{3}{Methodology}{algorithm.4}{}}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {5}{\ignorespaces Parallel push (Alg.~\ref {alg:push}). Particles are independent, so the loop is split with no locks or atomics. Each particle is read and written once, 16 bytes each way.}}{3}{algorithm.5}\protected@file@percent }
+\newlabel{alg:push-par}{{5}{3}{Methodology}{algorithm.5}{}}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {6}{\ignorespaces Deposit in the OpenMP and hybrid versions (Alg.~\ref {alg:deposit}). Each thread scatters into its own copy $\rho ^{(t)}$, which removes the write conflict; the copies are then added one thread at a time, and across ranks with one all-reduce.}}{3}{algorithm.6}\protected@file@percent }
+\newlabel{alg:deposit-cpu}{{6}{3}{Methodology}{algorithm.6}{}}
+\citation{birdsall1991}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {7}{\ignorespaces Deposit on the GPU (Alg.~\ref {alg:deposit}). Each block keeps its own copy $\rho ^{(b)}$ in shared memory, so the two atomic adds per particle stay on the streaming multiprocessor and only $BN$ atomic adds reach $\rho $ in GPU memory. Threads of one block still collide when their particles share a node.}}{4}{algorithm.7}\protected@file@percent }
+\newlabel{alg:deposit-gpu}{{7}{4}{Methodology}{algorithm.7}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Results}{4}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Correctness}{4}{subsection.3.1}\protected@file@percent }
+\@writefile{loa}{\contentsline {algorithm}{\numberline {8}{\ignorespaces Parallel measure (Alg.~\ref {alg:measure}). The two sums over all particles are reductions: OpenMP and MPI reduce them directly, and on the GPU each block reduces its threads' sums in shared memory before the CPU adds the $B$ block sums.}}{4}{algorithm.8}\protected@file@percent }
+\newlabel{alg:measure-par}{{8}{4}{Methodology}{algorithm.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Serial baseline}{5}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}OpenMP}{5}{subsection.3.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Phase space at $t = 25$ for 51200 particles (left) and 26.2 million particles (right), $A = 0.5$. With more particles there is less noise, so the vortices are smaller, more evenly spaced and sharper.}}{6}{figure.2}\protected@file@percent }
+\newlabel{fig:resolution}{{2}{6}{Phase space at $t = 25$ for 51200 particles (left) and 26.2 million particles (right), $A = 0.5$. With more particles there is less noise, so the vortices are smaller, more evenly spaced and sharper}{figure.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Strong scaling of the CPU versions: speedup over serial (top) and parallel efficiency (bottom) against cores $p$, for each problem size. $A = 0.5$, 100 steps from $t = 25$, median of five runs.}}{6}{figure.3}\protected@file@percent }
+\newlabel{fig:scaling}{{3}{6}{Strong scaling of the CPU versions: speedup over serial (top) and parallel efficiency (bottom) against cores $p$, for each problem size. $A = 0.5$, 100 steps from $t = 25$, median of five runs}{figure.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Hybrid MPI + OpenMP}{7}{subsection.3.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Hybrid speedup on 64 cores for five splits between MPI ranks and OpenMP threads (ranks $\times $ threads), against OpenMP on 64 cores of one node.}}{7}{figure.4}\protected@file@percent }
+\newlabel{fig:hybrid-split}{{4}{7}{Hybrid speedup on 64 cores for five splits between MPI ranks and OpenMP threads (ranks $\times $ threads), against OpenMP on 64 cores of one node}{figure.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Particle throughput (particle updates per second) for every version against problem size.}}{7}{figure.5}\protected@file@percent }
+\newlabel{fig:throughput}{{5}{7}{Particle throughput (particle updates per second) for every version against problem size}{figure.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}GPU (CUDA)}{7}{subsection.3.5}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces GPU thread block sweep at 256 threads per block: throughput against the number of blocks for each problem size. The star marks the fastest configuration for each size, which the other figures use.}}{8}{figure.6}\protected@file@percent }
+\newlabel{fig:gpu-blocks}{{6}{8}{GPU thread block sweep at 256 threads per block: throughput against the number of blocks for each problem size. The star marks the fastest configuration for each size, which the other figures use}{figure.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {7}{\ignorespaces Share of each step spent in push, deposit, field solve and measure, for every version at the smallest and largest problem size. Numbers under the bars are cores $p$, or thread blocks for the GPU.}}{8}{figure.7}\protected@file@percent }
+\newlabel{fig:breakdown}{{7}{8}{Share of each step spent in push, deposit, field solve and measure, for every version at the smallest and largest problem size. Numbers under the bars are cores $p$, or thread blocks for the GPU}{figure.7}{}}
+\bibstyle{IEEEtran}
+\bibdata{refs}
+\bibcite{gonzalez2026}{1}
+\@writefile{lof}{\contentsline {figure}{\numberline {8}{\ignorespaces GPU memory bandwidth per kernel from Nsight Compute, as a share of the 1933\,GB/s peak. GPU clocks are locked to base while Nsight Compute measures.}}{9}{figure.8}\protected@file@percent }
+\newlabel{fig:gpu-bandwidth}{{8}{9}{GPU memory bandwidth per kernel from Nsight Compute, as a share of the 1933\,GB/s peak. GPU clocks are locked to base while Nsight Compute measures}{figure.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.6}Review}{9}{subsection.3.6}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Summary table (26.2M particles, $A = 0.5$, median of 5 runs)}}{9}{table.1}\protected@file@percent }
+\newlabel{tab:summary}{{I}{9}{Summary table (26.2M particles, $A = 0.5$, median of 5 runs)}{table.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Conclusion}{9}{section.4}\protected@file@percent }
+\bibcite{birdsall1991}{2}
+\@writefile{toc}{\contentsline {section}{References}{10}{section.4}\protected@file@percent }
+\gdef \@abspage@last{10}

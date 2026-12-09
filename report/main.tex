@@ -1,0 +1,442 @@
+\documentclass[conference]{IEEEtran}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[caption=false,font=footnotesize]{subfig}
+\usepackage{xcolor}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\usepackage{titlesec}
+
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
+\titleformat{\section}{\normalfont\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\section}{0pt}{2.5ex plus 1ex minus .2ex}{1ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{2ex plus 1ex minus .2ex}{0.8ex plus .2ex}
+\renewenvironment{abstract}{\noindent\textbf{Abstract.}\ \ignorespaces}{\par\medskip}
+
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\dbltopfraction}{0.9}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.8}
+\renewcommand{\dblfloatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{2}
+
+\graphicspath{{figures/}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\rhoarr}{rho}
+
+\begin{document}
+
+\title{Parallelizing a One-Dimensional Electrostatic\\Particle-in-Cell Simulation of the Two-Stream Instability}
+
+\author{\IEEEauthorblockN{Greg Morrison, Trevor Robbins, Hayden Rivas}
+\IEEEauthorblockA{CS 431/531 Parallel Computing, University of Oregon}}
+
+\maketitle
+
+\begin{abstract}
+This paper discusses how we implemented and parallelized the one-dimensional electrostatic particle-in-cell (PIC) simulation of the two-stream instability based on the paper by Gonz\'alez, Mart\'inez, Avila-Bonilla, and Enriquez-S\'anchez. PIC simulations follow large numbers of particles through an electric field computed on a grid. Since their cost grows with the number of particles, the particle loops become the bottleneck as problems get larger. For our implementation, we used three parallel processing methods, a multicore method using OpenMP, a hybrid method using MPI and OpenMP across multiple nodes, and a GPU method using CUDA. Additionally, we developed a serial implementation to be a baseline and to compare against our parallelized results (all implementations use the same physics code). We validated every parallel version by checking that the energies and momentum match the serial version to within one part in a billion ($1 \times 10^{-9}$). We tested our code on Talapas with 51 thousand to 26.2 million particles on a fixed 512-cell grid and showed that the hybrid and GPU implementations benefited more as the problem grew. On the other hand, the OpenMP speedup dropped at the largest size, which we believe is because a single node ran out of memory bandwidth. Pushing the particles was embarrassingly parallel and measuring the energy was a simple reduction, whereas depositing charge onto the shared grid was the hardest step to parallelize, since millions of particles wrote into the same 512 grid nodes. The field solve took under 1\% of a step, so we decided to keep it serial. Finally, we saw that for the largest problem, the GPU was $13\times$ faster than our best CPU implementation and $593\times$ faster than our serial implementation.
+\end{abstract}
+
+\section{Introduction}
+
+Two stream instability is the common problem in plasma physics in which two particle streams move through each other in opposing directions, the result is a continually growing wave of particle dispersion. These beams, depending on factors like offset from their origin and velocity will change the size and speed in which these resulting waves form. Two stream instability is often utilized in regards to fields like fusion research, astrophysics, and laser beam experiments (which is clearly conveyed in our visualization figures).
+
+We will begin with our hardware and high-level overview of the implementation in all four of our methods: serial, OpenMP, Hybrid (also referred to as Hybrid+OpenMPI), and CUDA. Each method has unique bottlenecks which are explored in comparison with each other. We close with a review of the project's results as well as future goals.
+
+\begin{figure}[t]
+  \centering
+  \subfloat[$t = 0$]{\includegraphics[width=\columnwidth,trim=0 442.8 421.2 25.2,clip]{phase_A0.5.png}}\\
+  \subfloat[$t = 50$]{\includegraphics[width=\columnwidth,trim=0 0 421.2 469.8,clip]{phase_A0.5.png}}
+  \caption{Instability over time: Phase space of the two stream instability in our simulation ($A = 0.5$, 51200 particles). At $t = 0$, the two beams move in opposite directions. By $t = 50$, they have rolled up into vortices and mixed.}
+  \label{fig:phase}
+\end{figure}
+
+\section{Methodology}
+
+Within each of our three functions, we decided to port the associated paper equations~\cite{gonzalez2026} derived from a schema focused on serialization, then parallelization for particles across grid points. Starting with push, our serial version was to be a simple one-to-one map, one particle follows in, one particle follows out (Algorithm~\ref{alg:push}). Deposit follows a scatter-add, resulting in each particle adding its charge to two grid nodes on either side of it. For each particle, a doubled addition for charge lands on only 512 shared nodes, resulting in colliding writes which for parallel must be made atomic or collected in private copies of \rhoarr{} to be merged at the end. For our final function, measure, we follow Section 4.1 of~\cite{gonzalez2026}, monitoring total energy and momentum each step. We compute them with the standard discrete PIC diagnostics~\cite{birdsall1991}, using macro-particles of mass $m_p = m n_0 L/N_p$ so that each keeps the electron charge-to-mass ratio.
+
+\textbf{Linear weighting (shared by push and deposit)}
+\begin{equation*}
+  i = \left\lfloor \frac{x_p}{\Delta x} \right\rfloor, \qquad
+  f = \frac{x_p - i\,\Delta x}{\Delta x}, \qquad 0 \le f < 1
+  \label{eq:weights}
+\end{equation*}
+
+\textbf{Push (Eqs.~7--10)}
+\begin{align}
+  E_p &= E_i + \frac{x_p - x_i}{\Delta x}\,\bigl(E_{i+1} - E_i\bigr) \label{eq:gather}\tag{7}\\
+  v_p^{n+1} &= v_p^{n} + \frac{q\,E_p}{m}\,\Delta t \label{eq:push-v}\tag{8}\\
+  x_p^{n+1} &= x_p^{n} + v_p^{n+1}\,\Delta t \label{eq:push-x}\tag{9}\\
+  x_p^{n+1} &= x_p^{n+1} \bmod L \label{eq:wrap}\tag{10}
+\end{align}
+
+\textbf{Deposit (Eq.~4)}
+\begin{equation}
+  \rho(x) = q \int f(x, v, t)\,dv + \rho_0
+  \label{eq:rho}\tag{4}
+\end{equation}
+\begin{align*}
+  \rho_i &= \sum_{p} w\,W_i(x_p) + \rho_0, \\
+  W_i(x_p) &=
+  \begin{cases}
+    1 - f & \text{if node } i \text{ is left of } x_p,\\
+    f & \text{if node } i \text{ is right of } x_p,
+  \end{cases}\\
+  w &= \frac{q\,n_0 L}{N_p\,\Delta x}, \qquad \rho_0 = -q\,n_0
+\end{align*}
+
+\textbf{Measure (conservation check, Section 4.1 of the paper)}
+\begin{gather*}
+  \mathrm{KE} = \tfrac12\, m_p \sum_p v_p^2, \qquad
+  P = m_p \sum_p v_p,\\
+  \mathrm{FE} = \frac{\varepsilon_0}{2}\,\Delta x \sum_i E_i^2, \qquad
+  m_p = \frac{m\,n_0 L}{N_p}
+\end{gather*}
+
+\begin{algorithm}[t]
+\caption{Push (Eqs.~7--10 of~\cite{gonzalez2026})}
+\label{alg:push}
+\begin{algorithmic}[1]
+\Procedure{Push}{particles $\{x_p, v_p\}$, field $E$}
+\ForAll{particles $p$} \Comment{every particle is independent}
+\State $i \gets \lfloor x_p/\Delta x \rfloor$ \Comment{node to the left}
+\State $f \gets (x_p - i\,\Delta x)/\Delta x$ \Comment{$0 \le f < 1$}
+\State $E_p \gets (1-f)\,E_i + f\,E_{(i+1) \bmod N}$ \Comment{gather, Eq.~7}
+\State $v_p \gets v_p + (q/m)\,E_p\,\Delta t$ \Comment{Eq.~8}
+\State $x_p \gets (x_p + v_p\,\Delta t) \bmod L$ \Comment{Eqs.~9--10, new $v_p$}
+\EndFor
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Deposit (Eq.~4 of~\cite{gonzalez2026})}
+\label{alg:deposit}
+\begin{algorithmic}[1]
+\Procedure{Deposit}{particles $\{x_p\}$}
+\State $w \gets q\,n_0 L/(N_p\,\Delta x)$ \Comment{one macro-particle's density at a node}
+\State $\rho_i \gets 0$ for all nodes $i$
+\ForAll{particles $p$}
+\State $i \gets \lfloor x_p/\Delta x \rfloor$;\quad $f \gets (x_p - i\,\Delta x)/\Delta x$
+\State $\rho_i \gets \rho_i + (1-f)\,w$ \Comment{share to the left node}
+\State $\rho_{(i+1) \bmod N} \gets \rho_{(i+1) \bmod N} + f\,w$ \Comment{share to the right node}
+\Statex \hspace{\algorithmicindent}\hspace{\algorithmicindent}\textit{many particles write the same node: the write conflict}
+\EndFor
+\ForAll{nodes $i$}
+\State $\rho_i \gets \rho_i + \rho_0$ \Comment{fixed ion background}
+\EndFor
+\State \Return $\rho$
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+\caption{Measure (conservation check, Section~4.1 of~\cite{gonzalez2026})}
+\label{alg:measure}
+\begin{algorithmic}[1]
+\Procedure{Measure}{particles $\{v_p\}$, field $E$}
+\State $\mathrm{KE} \gets 0$;\quad $P \gets 0$
+\ForAll{particles $p$} \Comment{a sum over all particles (reduction)}
+\State $\mathrm{KE} \gets \mathrm{KE} + v_p^2$
+\State $P \gets P + v_p$
+\EndFor
+\State $\mathrm{KE} \gets \tfrac12\,m_p\,\mathrm{KE}$;\quad $P \gets m_p\,P$
+\State $\mathrm{FE} \gets \tfrac{\varepsilon_0}{2}\,\Delta x \sum_i E_i^2$ \Comment{512 nodes, negligible cost}
+\State \Return $\mathrm{KE}, \mathrm{FE}, P$ \Comment{KE + FE must stay constant}
+\EndProcedure
+\end{algorithmic}
+\end{algorithm}
+
+Analyzing each of the functions, we can identify sections that exist as parallel bottlenecks, i.e.\ parts that could benefit immensely from splitting total work across operating units. In push, this was the easiest to identify, as each particle follows a one-to-one mapping, meaning parallelization can split n-amount of particles across k-processors which could hypothetically achieve a speedup shown by Amdahl's Law. For measure, this followed the trend of implementing a partial reduction of sums across processors, for then for the ``main'' processor to summate over all partial sums into one final value. For deposit, which was notably the hardest to implement, portions of the nearby grid nodes per sum of charges between particles were to be treated as critical sections, as write conflicts could easily accumulate for a naive implementation. For CPU, we used the ``omp critical'' directive as a lock, and for the GPU, we did per block atomicAdds for partial rho, then a global atomicAdd to summate all blocks rhos together.
+
+Rank $r$ of $R$ holds the particles $P_r$, numbered $\lfloor N_p r/R \rfloor$ to $\lfloor N_p (r+1)/R \rfloor - 1$, for the whole run, and runs $T$ OpenMP threads; the OpenMP version is the case $R = 1$. On the GPU, $b$ is a thread's block, $j$ its number within the block, $T_b = 256$ the threads per block and $B$ the number of blocks. All three kernels use $B = \min(G, \lceil N_p/T_b \rceil)$ blocks, where $G$ is the block limit we vary from 1 to 1024.
+
+\begin{algorithm}[t]
+  \caption{One time step in the parallel versions. Particles never move between ranks or off the GPU, so only grid arrays of $N$ values and the energy sums are communicated.}
+  \label{alg:step-par}
+  \begin{algorithmic}[1]
+    \Procedure{CPUStep}{rank $r$, particles $P_r$}
+      \State \Call{PushCPU}{$P_r$, $E$} \Comment{Alg.~\ref{alg:push-par}, no communication}
+      \State $\rho \gets$ \Call{DepositCPU}{$P_r$} \Comment{Alg.~\ref{alg:deposit-cpu}, all-reduce of $N$ values}
+      \State $E \gets$ \Call{FieldSolve}{$\rho$} \Comment{serial, repeated on every rank}
+      \State \Call{MeasureCPU}{$P_r$, $E$} \Comment{Alg.~\ref{alg:measure-par}, all-reduce of 2 values}
+    \EndProcedure
+    \Statex
+    \Procedure{GPUStep}{} \Comment{particles stay in GPU memory}
+      \State copy $E$ to the GPU; launch \Call{PushKernel}{} \Comment{Alg.~\ref{alg:push-par}, $N$ values in}
+      \State $\rho \gets$ \Call{DepositGPU}{} \Comment{Alg.~\ref{alg:deposit-gpu}, $N$ values out}
+      \State $E \gets$ \Call{FieldSolve}{$\rho$} \Comment{serial, on the CPU}
+      \State \Call{MeasureGPU}{} \Comment{Alg.~\ref{alg:measure-par}, $2B$ values out}
+    \EndProcedure
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+  \caption{Parallel push (Alg.~\ref{alg:push}). Particles are independent, so the loop is split with no locks or atomics. Each particle is read and written once, 16 bytes each way.}
+  \label{alg:push-par}
+  \begin{algorithmic}[1]
+    \Procedure{PushCPU}{particles $P_r$, field $E$}
+      \ForAll{$p \in P_r$ \textbf{in parallel}} \Comment{\texttt{omp parallel for}}
+        \State update $x_p$ and $v_p$ as in Alg.~\ref{alg:push}
+      \EndFor
+    \EndProcedure
+    \Statex
+    \Procedure{PushKernel}{$\{x_p, v_p\}$, $E$} \Comment{run by thread $j$ of block $b$}
+      \For{$p \gets bT_b + j$ \textbf{to} $N_p - 1$ \textbf{step} $BT_b$} \Comment{grid-stride loop}
+        \State $(x, v) \gets (x_p, v_p)$ \Comment{16-byte read}
+        \State $i \gets \lfloor x/\Delta x \rfloor$;\quad $f \gets (x - i\,\Delta x)/\Delta x$
+        \State $v \gets v + (q/m)\,\bigl((1-f)\,E_i + f\,E_{(i+1) \bmod N}\bigr)\,\Delta t$
+        \State $(x_p, v_p) \gets \bigl((x + v\,\Delta t) \bmod L,\ v\bigr)$ \Comment{16-byte write}
+      \EndFor
+    \EndProcedure
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+  \caption{Deposit in the OpenMP and hybrid versions (Alg.~\ref{alg:deposit}). Each thread scatters into its own copy $\rho^{(t)}$, which removes the write conflict; the copies are then added one thread at a time, and across ranks with one all-reduce.}
+  \label{alg:deposit-cpu}
+  \begin{algorithmic}[1]
+    \Procedure{DepositCPU}{particles $P_r$}
+      \State $w \gets q\,n_0 L/(N_p\,\Delta x)$ \Comment{$N_p$ counts every rank's particles}
+      \State $\rho_i \gets 0$ for all nodes $i$
+      \ForAll{threads $t$ \textbf{in parallel}} \Comment{\texttt{omp parallel}}
+        \State $\rho^{(t)}_i \gets 0$ for all nodes $i$ \Comment{private copy, $N$ values}
+        \ForAll{$p$ in thread $t$'s share of $P_r$} \Comment{\texttt{omp for}}
+          \State $i \gets \lfloor x_p/\Delta x \rfloor$;\quad $f \gets (x_p - i\,\Delta x)/\Delta x$
+          \State $\rho^{(t)}_i \gets \rho^{(t)}_i + (1-f)\,w$
+          \State $\rho^{(t)}_{(i+1) \bmod N} \gets \rho^{(t)}_{(i+1) \bmod N} + f\,w$ \Comment{only thread $t$ writes $\rho^{(t)}$}
+        \EndFor
+        \State \textbf{critical:} $\rho \gets \rho + \rho^{(t)}$ \Comment{\texttt{omp critical}, one thread at a time}
+      \EndFor
+      \State $\rho \gets$ \Call{AllReduce}{$\rho$, $+$} \Comment{hybrid only, sum over the $R$ ranks}
+      \ForAll{nodes $i$}
+        \State $\rho_i \gets \rho_i + \rho_0$ \Comment{every rank adds the background}
+      \EndFor
+      \State \Return $\rho$
+    \EndProcedure
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+  \caption{Deposit on the GPU (Alg.~\ref{alg:deposit}). Each block keeps its own copy $\rho^{(b)}$ in shared memory, so the two atomic adds per particle stay on the streaming multiprocessor and only $BN$ atomic adds reach $\rho$ in GPU memory. Threads of one block still collide when their particles share a node.}
+  \label{alg:deposit-gpu}
+  \begin{algorithmic}[1]
+    \Procedure{DepositGPU}{}
+      \State $\rho_i \gets 0$ for all nodes $i$, in GPU memory
+      \State launch \Call{DepositKernel}{} with $B$ blocks of $T_b$ threads
+      \State copy $\rho$ to the CPU \Comment{$N$ values}
+      \State $\rho_i \gets \rho_i + \rho_0$ for all nodes $i$ \Comment{on the CPU}
+      \State \Return $\rho$
+    \EndProcedure
+    \Statex
+    \Procedure{DepositKernel}{$\{x_p\}$, $w$} \Comment{run by thread $j$ of block $b$}
+      \For{$c \gets j$ \textbf{to} $N-1$ \textbf{step} $T_b$}
+        \State $\rho^{(b)}_c \gets 0$ \Comment{block copy in shared memory}
+      \EndFor
+      \State \Call{SyncThreads}{}
+      \For{$p \gets bT_b + j$ \textbf{to} $N_p - 1$ \textbf{step} $BT_b$} \Comment{grid-stride loop}
+        \State $i \gets \lfloor x_p/\Delta x \rfloor$;\quad $f \gets (x_p - i\,\Delta x)/\Delta x$
+        \State \Call{AtomicAdd}{$\rho^{(b)}_i$, $(1-f)\,w$} \Comment{shared-memory atomics}
+        \State \Call{AtomicAdd}{$\rho^{(b)}_{(i+1) \bmod N}$, $f\,w$}
+      \EndFor
+      \State \Call{SyncThreads}{} \Comment{block copy complete}
+      \For{$c \gets j$ \textbf{to} $N-1$ \textbf{step} $T_b$}
+        \State \Call{AtomicAdd}{$\rho_c$, $\rho^{(b)}_c$} \Comment{GPU-memory atomics, $N$ per block}
+      \EndFor
+    \EndProcedure
+  \end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[t]
+  \caption{Parallel measure (Alg.~\ref{alg:measure}). The two sums over all particles are reductions: OpenMP and MPI reduce them directly, and on the GPU each block reduces its threads' sums in shared memory before the CPU adds the $B$ block sums.}
+  \label{alg:measure-par}
+  \begin{algorithmic}[1]
+    \Procedure{MeasureCPU}{particles $P_r$, field $E$}
+      \State $\mathrm{KE} \gets 0$;\quad $P \gets 0$
+      \ForAll{$p \in P_r$ \textbf{in parallel}} \Comment{\texttt{reduction(+: KE, P)}}
+        \State $\mathrm{KE} \gets \mathrm{KE} + v_p^2$;\quad $P \gets P + v_p$
+      \EndFor
+      \State $(\mathrm{KE}, P) \gets$ \Call{AllReduce}{$(\mathrm{KE}, P)$, $+$} \Comment{hybrid only, 2 values}
+      \State $\mathrm{FE} \gets \tfrac{\varepsilon_0}{2}\,\Delta x \sum_i E_i^2$ \Comment{every rank has all of $E$}
+      \State \Return $\tfrac12 m_p\,\mathrm{KE}$, $\mathrm{FE}$, $m_p P$
+    \EndProcedure
+    \Statex
+    \Procedure{MeasureGPU}{}
+      \State launch \Call{MeasureKernel}{} with $B$ blocks of $T_b$ threads
+      \State copy the $B$ pairs $(K_b, P_b)$ to the CPU
+      \State $\mathrm{KE} \gets \sum_b K_b$;\quad $P \gets \sum_b P_b$ \Comment{serial, on the CPU}
+      \State $\mathrm{FE} \gets \tfrac{\varepsilon_0}{2}\,\Delta x \sum_i E_i^2$
+      \State \Return $\tfrac12 m_p\,\mathrm{KE}$, $\mathrm{FE}$, $m_p P$
+    \EndProcedure
+    \Statex
+    \Procedure{MeasureKernel}{$\{v_p\}$} \Comment{run by thread $j$ of block $b$}
+      \State $k \gets 0$;\quad $u \gets 0$ \Comment{this thread's sums}
+      \For{$p \gets bT_b + j$ \textbf{to} $N_p - 1$ \textbf{step} $BT_b$}
+        \State $k \gets k + v_p^2$;\quad $u \gets u + v_p$
+      \EndFor
+      \State $S^K_j \gets k$;\quad $S^P_j \gets u$ \Comment{shared memory}
+      \State \Call{SyncThreads}{}
+      \For{$d \gets T_b/2,\ T_b/4,\ \dots,\ 1$} \Comment{tree reduction, $\log_2 T_b$ rounds}
+        \If{$j < d$}
+          \State $S^K_j \gets S^K_j + S^K_{j+d}$;\quad $S^P_j \gets S^P_j + S^P_{j+d}$
+        \EndIf
+        \State \Call{SyncThreads}{}
+      \EndFor
+      \If{$j = 0$}
+        \State $(K_b, P_b) \gets (S^K_0, S^P_0)$ \Comment{one pair per block, to GPU memory}
+      \EndIf
+    \EndProcedure
+  \end{algorithmic}
+\end{algorithm}
+
+All of the timing tests in this section were run on the Talapas cluster at the University of Oregon. Since the grid is fixed at 512 cells for every run, the only thing we changed between problem sizes was the number of particles per cell, and we picked four sizes that cover a wide range: 100, 1600, 6400 and 51200 particles per cell, or about 51k, 819k, 3.3M and 26.2M particles in total. For the GPU we also added two in-between sizes, 400 and 25600 particles per cell, because we wanted to see where the GPU starts to pay off.
+
+We did not want the timing to include setup or the start of the simulation, where the particles are still in their two clean beams, so every timing run starts from a saved state of the $A = 0.5$ case at $t = 25$. At that point the instability has already saturated and the particles are spread out the way they are for most of a real run. From there we timed 100 steps, repeated each setup five times and used the median. We report the results with three metrics. Speedup is the serial time divided by the parallel time, parallel efficiency is the speedup divided by the number of cores, and throughput (particle throughput) is the number of particle updates per second, where one update is one particle going through one full step.
+
+The serial and OpenMP runs had a full 64-core node to themselves. The hybrid runs used two nodes with 32 cores each, but other jobs shared those nodes, so the hybrid numbers may be a little worse than they would be on an empty machine. The GPU runs using one NVIDIA A100 80GB PCIe, we tried block sizes denoted for $2^n$ from 1 to 1024 blocks ($2^{10}$) (256 threads each) and kept the fastest for each size. For an A100 itself, its total number of streaming multiprocessors SM is 108, with 2048 threads per SM. We picked a fixed 256 thread count to analyze how performance would scale across these hardware units. With this, we can get a maximum block usage for 864 across SMs, which means a logical gap of 160 blocks for the 1024 block parameter against our theoretical limit. Finally, we used Nsight Compute to measure how much memory bandwidth each GPU kernel used. Our derived numbers from Nsight Compute (NCU) were pulled using the flag ``\texttt{-{}-metrics} \path{dram__throughput.avg.pct_of_peak_sustained_elapsed}'' for memory bandwidth measurement.
+
+\section{Results}
+
+\subsection{Correctness}
+
+Before comparing speeds, we first had to make sure that all four versions obeyed the same physical laws throughout implementations. After the 100 timed steps, the kinetic energy, field energy and momentum from every run matched the serial values to a relative tolerance of ($1 \times 10^{-9}$), for every version, core count and problem size. We did not expect an exact match, because the parallel versions add up the charge and the energy sums in a different order than the serial code, and floating point addition gives slightly different results depending on order. Still, the differences stayed at the level of rounding error, which is what we were hoping to see.
+
+We also checked the physics over a full run, using the same setup as the reference paper (51,200 particles, 2000 steps, $t = 0$ to $50$). The total energy drifted by at most 0.054\% for $A = 0.0$, 0.053\% for $A = 0.1$ and 0.17\% for $A = 0.5$, and momentum stayed at 0.11698 to every digit we printed in all three cases. The momentum result makes sense, because push and deposit use the same linear weights, so a particle cannot push on itself through the grid~\cite{birdsall1991}. Energy, on the other hand, is not exactly conserved by a leapfrog PIC scheme, so a small drift is normal, and it was largest for $A = 0.5$, where the fields become strong earlier in the run.
+
+The energy history also shows the instability itself. In each case the field energy started near 0.01 and grew to a peak somewhere between 4 and 7, while the kinetic energy dropped by about the same amount. This is the two-stream instability taking energy out of the beams and putting it into the electric field, until the particles get trapped and roll up into vortices in phase space (Fig.~\ref{fig:phase}). With $A = 0.5$ the field saturated sooner (FE $= 4.08$ already at $t = 10$) than with $A = 0.0$ and $0.1$, which both peaked closer to $t = 20$. This is what we expected, since a larger starting perturbation has less distance to grow, and it was good to see that the $A = 0.0$ case still went unstable from particle noise alone, the same as in the paper.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.49\textwidth,trim=0 223.2 421.2 248.4,clip]{phase_A0.5.png}\hfill
+  \includegraphics[width=0.49\textwidth,trim=0 0 421.2 244.8,clip]{snapshot_A0.5_26M.png}
+  \caption{Phase space at $t = 25$ for 51200 particles (left) and 26.2 million particles (right), $A = 0.5$. With more particles there is less noise, so the vortices are smaller, more evenly spaced and sharper.}
+  \label{fig:resolution}
+\end{figure*}
+
+\subsection{Serial baseline}
+
+Since every speedup in this report is measured against the serial version, we start by looking at how the serial code behaves on its own. Each step does two kinds of work. The three particle loops (push, deposit and measure) get more expensive as the number of particles grows, while the field solve only depends on the 512 grid nodes, so it costs the same at every size. This means the time per step should be roughly $a * N_p + b$, where $a$ is the cost of one particle and $b$ is the fixed cost of the grid. Because $b$ is very small, our prediction was that the step time would grow at the same rate as the particle count, so $16\times$ going from 100 to 1600 particles per cell, $4\times$ from 1600 to 6400, and $8\times$ from 6400 to 51200.
+
+The measurements matched this closely. We saw increases of $15.9\times$, $4.0\times$ and $8.0\times$, and over the full $512\times$ range in particle count the step time went from 1.54\,ms to 781\,ms, an increase of $509\times$. The small gap at the low end comes from the fixed grid cost. The field solve took about 0.009\,ms per step at every size, which is around 0.6\% of a step at 100 particles per cell and too small to notice at the larger sizes. The serial timings were also very stable. At the largest size the five repeats were all within 0.2\,ms of each other, so the speedups below are not affected by noise in the baseline.
+
+A second prediction was that the throughput, about 33.5 million updates per second, would stay flat as the problem grew, and it did. At first it was surprising, since at 26.2M particles the particle array takes 419\,MB, far more than any cache. However, each particle is only 16 bytes ($x$ and $v$ as doubles), and one step moves about 64 bytes per particle across all three loops, so the serial code only needs about 2.1\,GB/s from memory, which a single core can supply without trouble. The particles are also read in order, so the hardware can load them before they are needed. The grid arrays \rhoarr{} and $E$ are only 4\,KB each, so they stay in the fastest cache for the whole run. Together, this means a single core spends its time doing arithmetic and not waiting on memory.
+
+The same reasoning explains how the time splits between the loops: push took 67\% of each step, deposit took 19\% and measure took 13\%. Push does the most work per particle. It finds the particle's cell with a floor and a divide, interpolates the field (Eq.~\ref{eq:gather}), updates the velocity and position (Eqs.~\ref{eq:push-v} and~\ref{eq:push-x}), and then wraps the position back into the domain with fmod (Eq.~\ref{eq:wrap}), which is a lot slower than a normal add or multiply. Deposit finds the cell again and adds the charge into two nodes of \rhoarr{}, and measure only does a multiply and two adds. Deposit also turned out to be a bit more expensive than its arithmetic alone would suggest. Particles that sit next to each other in the array are often in the same cell, so each add into \rhoarr{} has to wait for the previous one to finish. This is the write conflict described in the Methodology section, and it is interesting that it already costs time in serial, before any threads are involved.
+
+From these results we formed our expectations for the parallel versions. Push should scale almost perfectly, since every particle can be moved independently. Measure should also scale well, but it does so little arithmetic per byte that it should be the first loop to run into memory limits. Deposit should be the hardest to scale, since the shared writes to \rhoarr{} that are cheap in serial turn into a real conflict once the work is split. The field solve, derived from the Thomas Algorithm for tridiagonal matrices, at under 1\% of the step, is the only part we kept serial, and by Amdahl's law it is too small to limit the speedup at any core count we tested.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{speedup.png}\\[2pt]
+  \includegraphics[width=\textwidth]{parallel_efficiency.png}
+  \caption{Strong scaling of the CPU versions: speedup over serial (top) and parallel efficiency (bottom) against cores $p$, for each problem size. $A = 0.5$, 100 steps from $t = 25$, median of five runs.}
+  \label{fig:scaling}
+\end{figure*}
+
+\subsection{OpenMP}
+
+The first thing we noticed about the OpenMP version was that it is slower than serial on one thread, running at 0.82 of serial speed. Looking at the time breakdown, all of this loss came from the deposit. Push took the same time as in serial, but the deposit share grew from 19\% to 34\%, which is about double the serial deposit time. In our OpenMP deposit, each thread adds charge into its own private copy of \rhoarr{} and the copies are merged at the end, which avoids the write conflict without using atomics. We expected this to have some cost, but we expected it to be a cost per step, from setting up and merging a 4\,KB array, and a cost like that should fade away as the number of particles grows. Instead the ratio stayed at 0.82 at all four sizes, which tells us the extra cost is paid for each particle and not each step. Our best explanation is that OpenMP moves the loop into a separate function that accesses the grid and the particles through pointers, which stops the compiler from optimizing the \rhoarr{} updates as well as it does in the serial loop, although we did not confirm this by reading the generated assembly. Whatever the exact cause, it puts a ceiling of about 0.82 on OpenMP efficiency, so the efficiency numbers in this section are best compared to 0.82 and not to 1.0.
+
+Within that ceiling, OpenMP scaled very well. From 1 to 16 threads the efficiency stayed between 0.73 and 0.82 for every size of 819k particles and above. At 64 threads OpenMP reached a speedup of $36.4\times$ at 819k particles and $42.8\times$ at 3.3M particles. At the largest size, though, the speedup dropped to $31.6\times$ (efficiency 0.49), which we did not expect, since a bigger problem usually means more work per thread and better scaling. We believe the cause is memory bandwidth. At 3.3M particles the particle array is only 52\,MB, and a good part of it can stay in the node's caches between steps. At 26.2M particles the array is 419\,MB, so it has to be streamed from main memory every step. Based on the push time, the 64 threads were moving about 77\,GB/s at this size, and once all of the cores are sharing the memory of a single node, adding more cores mostly adds more waiting. The measure share also went up from 11\% to 21\% at this size, which supports this idea, since measure is the loop that depends most on memory speed.
+
+The 8-thread result at the largest size was also unusual. One of the five repeats took 237\,ms where the others were close to 132\,ms. Because we report the median, this one slow run does not change the result, but it shows why we repeated each test instead of trusting a single run.
+
+At the other end, the smallest problem (51k particles) stopped scaling after 32 threads, where the speedup was 11.7, and going to 64 threads actually made it slower, at 8.7. Here a whole step takes only about 0.13\,ms, and each thread only gets around 800 particles. At that point the fixed costs of each step, starting each parallel loop, waiting for all threads at the end, and merging 64 copies of \rhoarr{} one at a time, are about as large as the useful work. This is a common limit in strong scaling: past a certain point there is not enough work per core to cover the cost of coordinating the cores.
+
+\subsection{Hybrid MPI + OpenMP}
+
+The hybrid version divides the particles between MPI ranks, and each rank uses OpenMP threads on its share. Once per step, the ranks combine their charge with an MPI\_Allreduce on the 512 values of \rhoarr{}, and they do one more Allreduce on the two energy sums. An important detail is that the \rhoarr{} message is only 4\,KB no matter how many particles there are, so the cost of communication per step stays fixed while the amount of particle work grows. Because of this, we expected the hybrid version to do worst at small sizes and best at large ones.
+
+That is mostly what we saw. At 26.2M particles the hybrid version gave the best CPU result in the whole study, a speedup of 45.3 on 64 cores (16 ranks $\times$ 4 threads, efficiency 0.71), compared to 31.6 for OpenMP with the same number of cores on one node. This result also helps explain the OpenMP slowdown above. Two nodes have twice the memory bandwidth of one node, and from the push time the hybrid run was moving about 99\,GB/s, where OpenMP on one node only reached 77\,GB/s. So for this problem, the main benefit of the second node was the extra memory bandwidth more than the extra cores. The hybrid repeats were spread out more than the OpenMP repeats (for example 31.3 to 36.4\,ms per step at 32 cores), which fits with the nodes being shared with other jobs.
+
+At 3.3M particles the two versions were about equal ($41.4\times$ hybrid, $42.8\times$ OpenMP), and at 819k particles and below OpenMP was faster, because the fixed communication cost became a bigger part of a shorter step. At 51k particles the hybrid version barely scaled at all, reaching only $4.7\times$ on 64 cores (efficiency 0.07), and the deposit step, which includes the Allreduce, took 67\% of the step. Since the message is so small, the time goes into network latency, the delay of a round trip between the two nodes, and adding more ranks cannot make that delay any shorter.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{hybrid_split.png}
+  \caption{Hybrid speedup on 64 cores for five splits between MPI ranks and OpenMP threads (ranks $\times$ threads), against OpenMP on 64 cores of one node.}
+  \label{fig:hybrid-split}
+\end{figure}
+
+Since the hybrid version can split the same 64 cores in different ways, we also tested five splits between ranks and threads, from 2 ranks $\times$ 32 threads up to 64 ranks $\times$ 1 thread (Fig.~\ref{fig:hybrid-split}). The layout turned out to matter almost as much as the core count. At 26.2M particles every layout with 8 or more ranks landed between $43.4\times$ and $44.0\times$, and pure MPI ($64 \times 1$) was as fast as any of them, while 2 ranks $\times$ 32 threads was the slowest at $36.2\times$. We think this comes from where memory sits in the node. With 32 threads in one process, more of the threads end up reading memory that is physically far from their core, while smaller ranks keep their particles close to the cores that use them. At 51k particles the result flipped. 4 ranks $\times$ 16 threads was the best ($8.8\times$) and pure MPI was the worst ($4.1\times$), since every extra rank adds another participant to each Allreduce and the problem is too small to make up for it. In short, large problems prefer more ranks and small problems prefer more threads, and a middle layout like $8 \times 8$ is a safe choice when the problem size is not known ahead of time.
+
+\subsection{GPU (CUDA)}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{particle_throughput.png}
+  \caption{Particle throughput (particle updates per second) for every version against problem size.}
+  \label{fig:throughput}
+\end{figure}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{gpu_blocks.png}
+  \caption{GPU thread block sweep at 256 threads per block: throughput against the number of blocks for each problem size. The star marks the fastest configuration for each size, which the other figures use.}
+  \label{fig:gpu-blocks}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{breakdown.png}
+  \caption{Share of each step spent in push, deposit, field solve and measure, for every version at the smallest and largest problem size. Numbers under the bars are cores $p$, or thread blocks for the GPU.}
+  \label{fig:breakdown}
+\end{figure*}
+
+All GPU times below are medians of five repeated runs on one A100, and all bandwidth numbers come from Nsight Compute.
+
+As our proposal predicted, the CUDA version was the fastest at every size, and its lead grew with the problem (Figs.~\ref{fig:scaling} and~\ref{fig:throughput}). At 26.2M particles it was $593\times$ faster than serial and about $19\times$ faster than OpenMP on 64 cores, processing about 20 billion particle updates per second against 33.5 million for serial. Our proposal assumed one thread per particle. Instead, each kernel loops over the particles with however many thread blocks it is given, which lets us sweep the block count from 1 to 1024 (Fig.~\ref{fig:gpu-blocks}). The A100 has 108 streaming multiprocessors (SMs), and up to 64 blocks every doubling halved the step time, since each new block ran on an otherwise idle SM. Past 108 blocks the gains shrank. The best was 512 blocks, about five per SM, which keeps more memory requests in flight on each SM. 1024 blocks was slightly slower, most likely because the A100 cannot hold that many blocks at once, similar to what was previously mentioned regarding the 160 logical gap between hardware and declaration.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{gpu_bandwidth.png}
+  \caption{GPU memory bandwidth per kernel from Nsight Compute, as a share of the 1933\,GB/s peak. GPU clocks are locked to base while Nsight Compute measures.}
+  \label{fig:gpu-bandwidth}
+\end{figure}
+
+Since our proposal measures the GPU by memory bandwidth instead of parallel efficiency, Nsight Compute gives the key result (Fig.~\ref{fig:gpu-bandwidth}). The A100's main strength for this problem is its HBM2e memory, rated at about 1.9\,TB/s, and at the largest sizes push and measure used 78--80\% of it. These two kernels only stream the particle array, so they are now limited by the hardware itself. In the same measurements the SMs were less than half busy, so the A100's compute power went mostly unused. Bandwidth also accounts for the gap to OpenMP: going by the push times at 26.2M particles, the GPU moved about 19 times as much data per second as 64 CPU threads, matching its speedup over OpenMP.
+
+Deposit is the exception. It reads the same data as measure, but it reached only 35\% of peak bandwidth while its SMs were also less than half busy, so neither memory nor compute is the limit, rather, the atomicAdds seem to be the bottleneck. We used the A100's on-chip shared memory to give each block its own copy of the charge density, so most atomicAdds stay inside the SM. Threads whose particles share a grid cell still collide on the same entry and have to take turns. This is why deposit's share of the step nearly doubled compared with serial, as it did in OpenMP, though for a different reason (Fig.~\ref{fig:breakdown}). Compared to algorithms like Hills-Steele for prefix-sum, the parallel version actually in this case is much less work efficient.
+
+At the smallest size (51k particles) the GPU was only $1.5\times$ faster than the best OpenMP run. Every kernel call has a fixed cost to launch it, copy a small array between the CPU and GPU, and wait for it to finish, and at this size that cost is most of the step. The field solve marginally adds, however we didn't include as it would have been close to around 1\%, easily to be amortized besides this base case of particles. Both are the serial overhead Amdahl's law warns about, and they fade only once there are millions of particles to process. Keeping the particles in the A100's 80\,GB of memory for the whole run keeps this overhead small: only a few grid-sized arrays cross the PCIe link each step, never the particles themselves.
+
+\subsection{Review}
+
+Fig.~\ref{fig:breakdown} shows how each step's time splits between the four phases for every version. At the large sizes push was the biggest part of the step on every CPU run (about 45 to 56\%) and deposit came second (34 to 43\%), and in every version the deposit share grew as we added cores. This lines up with what we expected from the serial results. Push has no shared data, so it keeps scaling, while deposit is the only loop that writes to shared data, so it pays for every extra worker through more copies to merge, more atomics or more communication. On the GPU at 26.2M particles the split was 44\% push, 36\% deposit and 20\% measure.
+
+This breakdown also suggests what we would try next. Right now push, deposit and measure each read the whole particle array once per step, and since $x$ and $v$ are stored together, deposit and measure each read 16 bytes per particle even though they only use 8 of them. That adds up to about 64 bytes of memory traffic per particle per step, while a single combined loop could do all three jobs in one pass with only the 32 bytes that push already moves. Since both the GPU and the large CPU runs are limited by memory bandwidth, we estimate this change could make the code close to $2\times$ faster at large sizes, without changing the physics at all.
+
+\begin{table}[t]
+  \centering
+  \caption{Summary table (26.2M particles, $A = 0.5$, median of 5 runs)}
+  \label{tab:summary}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    Version & Cores & ms per step & Speedup & Efficiency & M updates/s \\
+    \midrule
+    Serial & 1 & 781.4 & 1.0 & 1.00 & 33.5 \\
+    OpenMP & 64 & 24.75 & 31.6 & 0.49 & 1059 \\
+    Hybrid ($16 \times 4$) & 64 & 17.24 & 45.3 & 0.71 & 1521 \\
+    GPU (A100, 512 blocks) & n/a & 1.317 & 593 & n/a & 19903 \\
+    \bottomrule
+  \end{tabular}}
+\end{table}
+
+\section{Conclusion}
+
+All four versions of our two-stream PIC code (serial, OpenMP, hybrid MPI + OpenMP and CUDA) gave the same physics, and the GPU was the fastest by far, reaching $593\times$ over serial and about $13\times$ over our best CPU result at 26 million particles. In every version the deposit was the hardest step to scale, because many particles write to the same 512 grid nodes, and this showed up as private-copy overhead in OpenMP, a per-step MPI\_Allreduce in the hybrid version and atomic contention on the GPU, where the deposit reached only 35\% of peak bandwidth while push and measure reached about 80\%. Beyond the deposit, each version hit a different limit depending on problem size. The serial code was limited by arithmetic, OpenMP by the memory bandwidth of a single node at large sizes and by synchronization at small sizes, the hybrid version by network latency at small sizes, and the GPU by memory bandwidth at large sizes and kernel launch overhead at small ones. This is why the hybrid version gave the best CPU result at $45\times$ on 64 cores, since a second node added memory bandwidth, and why the GPU only pays off from about a million particles up. Because the large runs on both the CPU and the GPU are limited by memory, the most valuable next step is to fuse, push, deposit and measure into one pass over the particles which could potentially see another $2\times$ speedup. Another addition for optimizing memory is to lower memory footprint across data structures, decreasing particle precision from 16-bytes (double2) to 8-bytes (double), or even hybridization for lower precision, allowing tensor core utilization on the GPU. Overall what we saw was expected, and perhaps additional GPU's could allow us to reach sub second timing at even our largest particle count.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\end{document}

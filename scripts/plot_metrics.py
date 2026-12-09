@@ -300,31 +300,27 @@ def all_figure(cells, sizes, particles, versions, note, path):
 
 
 def split_figure(cells, split_rows, sizes, particles, note, path):
-    """the 64 core hybrid layouts side by side, with the 64 core OpenMP run as the reference"""
+    """the 64 core hybrid layouts, with the 64 core OpenMP run as the reference"""
     split = group(split_rows)
     split.update({k: c for k, c in cells.items() if c["version"] == "serial"})
     add_speedup(split)
     layouts = sorted({(c["ranks"], c["threads"]) for c in split.values() if c["version"] == "hybrid"}, reverse=True)
     omp = select(cells, "omp", p=64, field="speedup", key="particles")
-    fig, axes = plt.subplots(1, 2, figsize=(14, 6.5), constrained_layout=True)
-    for ax, field, ylabel, base in ((axes[0], "speedup", "speedup over serial", 2),
-                                    (axes[1], "mups", "million particle updates / s", 10)):
-        for i, (r, t) in enumerate(layouts):
-            pts = sorted((c for c in split.values() if c["version"] == "hybrid" and c["ranks"] == r and c["threads"] == t
-                          and field in c), key=lambda c: c["particles"])
-            ax.plot([c["particles"] for c in pts], [c[field] for c in pts], marker=STYLE["hybrid"][0], linestyle="--",
-                    color=plt.get_cmap("Oranges")(0.35 + 0.65 * i / max(1, len(layouts) - 1)), markersize=6,
-                    linewidth=1.8, label=f"{NAME['hybrid']}, {layout(r, t)}")
-        if omp:
-            ax.plot([c["particles"] for c in omp], [c[field] for c in omp], marker=STYLE["omp"][0],
-                    color=METHOD_COLOR["omp"], markersize=6, linewidth=1.8, label=f"{NAME['omp']}, 64 cores")
-        log_y(ax, base)
-        ax.set_ylabel(ylabel)
-        size_axis(ax, particles, sizes)
-    axes[0].set_title("Speedup over serial")
-    axes[1].set_title("Particle throughput")
-    axes[1].legend(fontsize=8, loc="center left", bbox_to_anchor=(1.01, 0.5))
-    finish(fig, "Hybrid layouts at 64 cores (2 nodes x 32 cores)", note, path)
+    # throughput is speedup times the serial throughput, so a second panel would repeat the same curves
+    fig, ax = plt.subplots(figsize=(6, 4.6), constrained_layout=True)
+    for i, (r, t) in enumerate(layouts):
+        pts = sorted((c for c in split.values() if c["version"] == "hybrid" and c["ranks"] == r and c["threads"] == t
+                      and "speedup" in c), key=lambda c: c["particles"])
+        ax.plot([c["particles"] for c in pts], [c["speedup"] for c in pts], marker=STYLE["hybrid"][0], linestyle="--",
+                color=plt.get_cmap("Oranges")(0.35 + 0.65 * i / max(1, len(layouts) - 1)), markersize=6,
+                linewidth=1.8, label=f"{NAME['hybrid']}, {r} x {t}")
+    if omp:
+        ax.plot([c["particles"] for c in omp], [c["speedup"] for c in omp], marker=STYLE["omp"][0],
+                color=METHOD_COLOR["omp"], markersize=6, linewidth=1.8, label=f"{NAME['omp']}, 64 cores")
+    log_y(ax, 2)
+    ax.set_ylabel("speedup over serial")
+    size_axis(ax, particles, sizes)
+    finish(fig, "Hybrid layouts at 64 cores (2 nodes x 32 cores)", note, path, ax.get_legend_handles_labels()[0], ncols=2)
 
 
 def every_run_series(cells, gpu_cells, field):
@@ -438,22 +434,32 @@ def surface_figure(cells, sizes, particles, versions, note, path):
 
 
 def gpu_figure(gpu_cells, sizes, particles, note, path):
-    rows = (("speedup", "speedup over serial", 2), ("mups", "million particle updates / s", 10), ("ms", "ms per step", 10))
+    # throughput only, since speedup and ms per step are the same curve rescaled and speedup needs a serial run
     blocks = sorted({c["p"] for c in gpu_cells.values() if c["p"] & (c["p"] - 1) == 0})
-
-    def draw(ax, field, size):
-        pts = select(gpu_cells, "gpu", size=size, field=field)
-        if not pts:
-            if field == "speedup":
-                ax.text(0.5, 0.5, "no serial run\nto compare", transform=ax.transAxes, ha="center", va="center", color="dimgray")
-            return
-        ax.plot([c["p"] for c in pts], [c[field] for c in pts], marker="^", color=METHOD_COLOR["gpu"], linewidth=1.8)
-        errorbars(ax, pts, field, METHOD_COLOR["gpu"])
+    cols = min(3, len(sizes))
+    nrows = (len(sizes) + cols - 1) // cols
+    fig, axes = plt.subplots(nrows, cols, figsize=(3.7 * cols, 2.9 * nrows + 0.8), constrained_layout=True,
+                             sharex=True, sharey=True, squeeze=False)
+    for i, (ax, size) in enumerate(zip(axes.flat, sizes)):
+        pts = select(gpu_cells, "gpu", size=size, field="mups")
+        ax.plot([c["p"] for c in pts], [c["mups"] for c in pts], marker="^", color=METHOD_COLOR["gpu"], linewidth=1.8)
+        errorbars(ax, pts, "mups", METHOD_COLOR["gpu"])
         best = min(pts, key=lambda c: c["ms"])
-        ax.plot([best["p"]], [best[field]], marker="*", color="black", markersize=13, linestyle="none")
-
-    fig = facet_grid(rows, sizes, particles, blocks,
-                     f"thread blocks ({BLOCK_THREADS} threads each)", 3.0, draw)
+        ax.plot([best["p"]], [best["mups"]], marker="*", color="black", markersize=13, linestyle="none")
+        log_y(ax, 10)
+        ax.set_xscale("log", base=2)
+        ax.set_xticks(blocks)
+        ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{int(v)}"))
+        ax.tick_params(axis="x", labelsize=7)
+        ax.minorticks_off()
+        ax.grid(True, alpha=0.3)
+        ax.set_title(f"{human(particles[size])} particles")
+        if i % cols == 0:
+            ax.set_ylabel("million particle updates / s")
+        if i // cols == nrows - 1:
+            ax.set_xlabel(f"thread blocks ({BLOCK_THREADS} threads each)")
+    for ax in list(axes.flat)[len(sizes):]:
+        ax.set_visible(False)
     handles = [Line2D([], [], color=METHOD_COLOR["gpu"], marker="^", label="GPU (CUDA)"),
                Line2D([], [], color="black", marker="*", linestyle="none", markersize=11,
                       label="fastest (used in other figures)")]
@@ -468,9 +474,8 @@ def pick(configs, n=4):
 
 
 def breakdown_figure(cells, gpu_cells, sizes, particles, note, path):
-    cols = min(3, len(sizes))
-    nrows = (len(sizes) + cols - 1) // cols
-    fig, axes = plt.subplots(nrows, cols, figsize=(5.5 * cols, 4.5 * nrows), constrained_layout=True, squeeze=False)
+    sizes = [sizes[0], sizes[-1]] if len(sizes) > 2 else sizes
+    fig, axes = plt.subplots(1, len(sizes), figsize=(5.2 * len(sizes), 4.2), constrained_layout=True, squeeze=False)
     order = {"serial": 0, "omp": 1, "hybrid": 2, "gpu": 3}
     palette = dict(zip(PARTS, ["tab:blue", "tab:orange", "tab:green", "tab:red"]))
     for ax, size in zip(axes.flat, sizes):
@@ -491,7 +496,7 @@ def breakdown_figure(cells, gpu_cells, sizes, particles, note, path):
             bottom = [b + v for b, v in zip(bottom, share)]
         ax.set_ylim(0, 100)
         ax.set_xticks(xs)
-        ax.set_xticklabels([str(c["p"]) for c in cs], fontsize=8)
+        ax.set_xticklabels([str(c["p"]) for c in cs], fontsize=7)
         for v in dict.fromkeys(c["version"] for c in cs):
             group_x = [x for x, c in zip(xs, cs) if c["version"] == v]
             label = "GPU blocks" if v == "gpu" else NAME[v].replace(" MPI + OpenMP", "")
@@ -501,7 +506,7 @@ def breakdown_figure(cells, gpu_cells, sizes, particles, note, path):
         ax.grid(True, axis="y", alpha=0.3)
     for ax in list(axes.flat)[len(sizes):]:
         ax.set_visible(False)
-    finish(fig, "Where the time goes in one step", note + "\nnumbers under bars are cores p, or thread blocks for the GPU", path,
+    finish(fig, "Time per step by phase", note + "\nnumbers under bars are cores p, or thread blocks for the GPU", path,
            axes.flat[0].get_legend_handles_labels()[0])
 
 
@@ -509,25 +514,21 @@ def bandwidth_figure(ncu, note, path):
     sizes = sorted({r["perCell"] for r in ncu})
     kernels = [k for k in KERNEL_COLOR if any(r["kernel"] == k for r in ncu)]
     peak = statistics.median(r["gbps"] / (r["pct"] / 100.0) for r in ncu if r["pct"] > 5)
-    fig, (a, b) = plt.subplots(2, 1, figsize=(max(2.0 * len(sizes) + 3, 9), 9), constrained_layout=True, sharex=True)
+    # share of peak only, GB/s is the same bars scaled by the peak named in the label
+    fig, ax = plt.subplots(figsize=(max(1.0 * len(sizes) + 1, 6.5), 4.2), constrained_layout=True)
     width = 0.8 / len(kernels)
     for k, kernel in enumerate(kernels):
         xs = [i + (k - (len(kernels) - 1) / 2) * width for i in range(len(sizes))]
-        for ax, field in ((a, "gbps"), (b, "pct")):
-            vals = [statistics.mean(r[field] for r in ncu if r["perCell"] == size and r["kernel"] == kernel) for size in sizes]
-            ax.bar(xs, vals, width, color=KERNEL_COLOR[kernel], label=kernel)
-    a.axhline(peak, color="black", linestyle=":")
-    a.set_ylim(0, peak * 1.3)
-    a.text(len(sizes) - 0.5, peak, f"peak {peak:.0f} GB/s", va="bottom", ha="right", fontsize=8)
-    b.axhline(100, color="black", linestyle=":")
-    a.set_ylabel("bandwidth (GB/s)")
-    b.set_ylabel("share of peak (%)")
-    b.set_xticks(range(len(sizes)))
-    b.set_xticklabels([human(size * PAPER_CELLS) for size in sizes])
-    b.set_xlabel("particles")
-    for ax in (a, b):
-        ax.grid(True, axis="y", alpha=0.3)
-    a.legend(fontsize=8, loc="upper left", ncols=3)
+        vals = [statistics.mean(r["pct"] for r in ncu if r["perCell"] == size and r["kernel"] == kernel) for size in sizes]
+        ax.bar(xs, vals, width, color=KERNEL_COLOR[kernel], label=kernel)
+    ax.axhline(100, color="black", linestyle=":")
+    ax.set_ylim(0, 110)
+    ax.set_ylabel(f"share of peak {peak:.0f} GB/s (%)")
+    ax.set_xticks(range(len(sizes)))
+    ax.set_xticklabels([human(size * PAPER_CELLS) for size in sizes])
+    ax.set_xlabel("particles")
+    ax.grid(True, axis="y", alpha=0.3)
+    ax.legend(fontsize=8, loc="upper left", ncols=3)
     finish(fig, "GPU memory bandwidth per kernel (Nsight Compute)", note, path)
 
 
