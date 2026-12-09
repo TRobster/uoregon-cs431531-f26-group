@@ -5,39 +5,47 @@
 
 /*
 Authors: Hayden Rivas, Trevor Robbins, Greg Morrison
-Class: CS431 
+Class: CS431
 Professor: Choi
-Project: GPU Port of Code 
+Project: GPU Port of Code
 */
-// Basic GPU version of threaded.cpp, with one kernel each for push, deposit and measure.
-// The particles stay on the GPU and the field solve stays on the CPU, so each step only copies
-// E to the GPU, and rho and the energy sums back.
+// GPU version of threaded.cpp, with one kernel each for push, deposit and measure. These are the kernels that
+// produced the GPU timings and Nsight Compute numbers in results/dataset-20261202-124327 (main_gpu.cu at
+// commit 9754935). The particles stay on the GPU and the field solve stays on the CPU, so each step only
+// copies E to the GPU, and rho and the energy sums back.
+//
+// Every kernel runs the same number of blocks of BLOCK threads: one block per BLOCK particles, but at most
+// maxBlocks (GPU_BLOCKS, see main_gpu.cu). Each thread then takes every (blocks x BLOCK)-th particle, a
+// grid-stride loop, so any block count covers all the particles.
 
-const int BLOCK = 256;                  
-const int DEPOSIT_BLOCK = 512;          
-const int SUM_BLOCKS = 256;             
-const int SUMS = SUM_BLOCKS * BLOCK;    // partial sums in measure, one per thread
+const int BLOCK = GPU_BLOCK;
+static int maxBlocks = GPU_DEFAULT_BLOCKS;
 
-// on the GPU a particle is a double2, x is the position and y is the velocity
-static_assert(sizeof(Particle) == sizeof(double2), "Particle must be exactly two doubles");
+// a particle on the GPU, the same 16 bytes as Particle: the position, then the velocity
+struct DevParticle
+{
+    double x;
+    double v;
+};
+static_assert(sizeof(DevParticle) == sizeof(Particle), "Particle layout must stay x then v");
 
 // GPU memory
-static double2 *dParticles = nullptr;
+static DevParticle *dParticles = nullptr;
 static double *dE = nullptr;
 static double *dRho = nullptr;
-static double2 *dSums = nullptr;
-static int depositBlocks = 0;           // blocks that fit on the GPU at once, set by upload
+static double *dPartial = nullptr;      // measure's sums, two per block
+static size_t dCount = 0;               // particles on the GPU
+static int dBlocks = 0;                 // blocks every kernel runs, set by upload
 
-// same as Particle::cellIndex, which only exists on the CPU, local device return value for same fucntion
-__device__ int cellIndex(double x, double h, int n)
+// same as Particle::cellIndex, which only exists on the CPU
+__device__ int cellOf(double x, double h)
 {
-    int i = floor(x / h);
-    if (i >= n) i = n - 1;
-    return i;
+    int i = (int)floor(x / h);
+    return i >= PAPER_N ? PAPER_N - 1 : i;
 }
 
 // same as Grid::wrap, eq. (10)
-__device__ double wrap(double x, double L)
+__device__ double wrapPos(double x, double L)
 {
     x = fmod(x, L);
     if (x < 0.0) x += L;
@@ -45,66 +53,78 @@ __device__ double wrap(double x, double L)
     return x;
 }
 
-// eqs. (7) to (10), one thread per particle
-__global__ void pushKernel(double2 *particles, int count, const double *E, double L, double h, int n)
+// eqs. (7) to (10), each thread pushes every (blocks x BLOCK)-th particle
+__global__ void pushKernel(DevParticle *p, size_t count, const double *E, double L, double h, double qm, double dt)
 {
-    int p = blockIdx.x * blockDim.x + threadIdx.x;
-    if (p >= count) return;
-
-    double x = particles[p].x;
-    double v = particles[p].y;
-
-    int i = cellIndex(x, h, n);
-    double f = (x - i * h) / h;
-    double Ep = E[i] + f * (E[(i + 1) % n] - E[i]);
-
-    v += ELECTRON_Q / ELECTRON_M * Ep * DT;
-    x = wrap(x + v * DT, L);
-    particles[p] = make_double2(x, v);
+    for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < count; i += (size_t)gridDim.x * blockDim.x)
+    {
+        double x = p[i].x;
+        double v = p[i].v;
+        int c = cellOf(x, h);
+        double f = (x - c * h) / h;
+        double e = E[c] + f * (E[(c + 1) % PAPER_N] - E[c]);
+        v += qm * e * dt;
+        p[i].x = wrapPos(x + v * dt, L);
+        p[i].v = v;
+    }
 }
 
 // Same as Grid::scatter, but each block keeps its own copy of rho in shared memory, the fast memory inside
 // each SM. The block's threads add their particles' charge into that copy with shared-memory atomic adds,
 // then the block adds its whole copy into rho in GPU memory once. So the two atomic adds per particle stay
-// inside the SMs, and only blocks * n atomic adds reach rho.
-__global__ void depositKernel(const double2 *particles, int count, double *rho, double w, double h, int n)
+// inside the SMs, and only blocks * PAPER_N atomic adds reach rho.
+__global__ void depositKernel(const DevParticle *p, size_t count, double *rho, double w, double h)
 {
-    // this block's copy of rho, n doubles, sized by the launch, starts at zero
-    extern __shared__ double blockRho[];
-    for (int c = threadIdx.x; c < n; c += blockDim.x) blockRho[c] = 0.0;
+    __shared__ double local[PAPER_N];
+    for (int i = threadIdx.x; i < PAPER_N; i += blockDim.x) local[i] = 0.0;
     __syncthreads();
 
-    // a fixed number of blocks, so each thread takes every threads-th particle
-    int threads = gridDim.x * blockDim.x;
-    for (int p = blockIdx.x * blockDim.x + threadIdx.x; p < count; p += threads)
+    for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < count; i += (size_t)gridDim.x * blockDim.x)
     {
-        double x = particles[p].x;
-        int i = cellIndex(x, h, n);
-        double f = (x - i * h) / h;
-
-        atomicAdd(&blockRho[i], w * (1.0 - f));
-        atomicAdd(&blockRho[(i + 1) % n], w * f);
+        double x = p[i].x;
+        int c = cellOf(x, h);
+        double f = (x - c * h) / h;
+        atomicAdd(&local[c], w * (1.0 - f));
+        atomicAdd(&local[(c + 1) % PAPER_N], w * f);
     }
     __syncthreads();
 
     // once every thread of the block is done, add the block's copy into rho, one cell per thread
-    for (int c = threadIdx.x; c < n; c += blockDim.x) atomicAdd(&rho[c], blockRho[c]);
+    for (int i = threadIdx.x; i < PAPER_N; i += blockDim.x) atomicAdd(&rho[i], local[i]);
 }
 
-// like the OpenMP reduction, each thread adds up its own share and the CPU adds the partial sums together
-__global__ void measureKernel(const double2 *particles, int count, double2 *sums)
+// Like the OpenMP reduction. Each thread adds up its own share, then the block adds its threads' sums in
+// shared memory as a tree, halving the active threads each round, and thread 0 writes the block's two sums.
+// The CPU adds the blocks' sums together.
+__global__ void measureKernel(const DevParticle *p, size_t count, double *partial)
 {
-    int t = blockIdx.x * blockDim.x + threadIdx.x;
-    int threads = gridDim.x * blockDim.x;
-
-    double ke = 0.0, mom = 0.0;
-    for (int p = t; p < count; p += threads)
+    __shared__ double sumSq[BLOCK];
+    __shared__ double sum[BLOCK];
+    double sq = 0.0, s = 0.0;
+    for (size_t i = blockIdx.x * (size_t)blockDim.x + threadIdx.x; i < count; i += (size_t)gridDim.x * blockDim.x)
     {
-        double v = particles[p].y;
-        ke += v * v;
-        mom += v;
+        double v = p[i].v;
+        sq += v * v;
+        s += v;
     }
-    sums[t] = make_double2(ke, mom);
+    sumSq[threadIdx.x] = sq;
+    sum[threadIdx.x] = s;
+    __syncthreads();
+
+    for (int half = BLOCK / 2; half > 0; half >>= 1)
+    {
+        if (threadIdx.x < half)
+        {
+            sumSq[threadIdx.x] += sumSq[threadIdx.x + half];
+            sum[threadIdx.x] += sum[threadIdx.x + half];
+        }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0)
+    {
+        partial[2 * blockIdx.x] = sumSq[0];
+        partial[2 * blockIdx.x + 1] = sum[0];
+    }
 }
 
 static void check(cudaError_t error)
@@ -112,17 +132,9 @@ static void check(cudaError_t error)
     if (error != cudaSuccess) throw runtime_error(string("CUDA, ") + cudaGetErrorString(error));
 }
 
-// kernels run in the background, so wait for them to finish or their time would count towards the next part
-static void finishKernel()
+void gpuSetMaxBlocks(int blocks)
 {
-    check(cudaGetLastError());
-    check(cudaDeviceSynchronize());
-}
-
-// enough blocks for one thread per particle
-static int blocksFor(int count, int threads = BLOCK)
-{
-    return (count + threads - 1) / threads;
+    maxBlocks = blocks;
 }
 
 // Copies the particles to the GPU the first time, which is before the timed loop. After that only the GPU
@@ -130,63 +142,51 @@ static int blocksFor(int count, int threads = BLOCK)
 static void upload(const Grid &g, const vector<Particle> &plasma)
 {
     if (dParticles) return;
-    size_t bytes = plasma.size() * sizeof(double2);
-    check(cudaMalloc(&dParticles, bytes));
-    check(cudaMalloc(&dE, g.retCells() * sizeof(double)));
-    check(cudaMalloc(&dRho, g.retCells() * sizeof(double)));
-    check(cudaMalloc(&dSums, SUMS * sizeof(double2)));
-    check(cudaMemcpy(dParticles, plasma.data(), bytes, cudaMemcpyHostToDevice));
+    if (g.retCells() != PAPER_N) throw runtime_error("the kernels are written for " + to_string(PAPER_N) + " cells");
 
-    // Deposit uses just enough blocks to fill every SM once. More blocks would only add more copies of rho
-    // to merge, and fewer would leave SMs idle.
-    int device, sms, perSM;
-    check(cudaGetDevice(&device));
-    check(cudaDeviceGetAttribute(&sms, cudaDevAttrMultiProcessorCount, device));
-    check(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&perSM, depositKernel, DEPOSIT_BLOCK, g.retCells() * sizeof(double)));
-    depositBlocks = sms * perSM;
+    dCount = plasma.size();
+    dBlocks = (int)min((size_t)maxBlocks, (dCount + BLOCK - 1) / BLOCK);
+    check(cudaMalloc(&dParticles, dCount * sizeof(DevParticle)));
+    check(cudaMalloc(&dE, PAPER_N * sizeof(double)));
+    check(cudaMalloc(&dRho, PAPER_N * sizeof(double)));
+    check(cudaMalloc(&dPartial, 2 * dBlocks * sizeof(double)));
+    check(cudaMemcpy(dParticles, plasma.data(), dCount * sizeof(DevParticle), cudaMemcpyHostToDevice));
 }
 
+// kernels run in the background, so push waits for its kernel or its time would count towards deposit.
+// Deposit and measure need no wait: their copy back to the CPU waits for the kernel to finish.
 void gpuPush(const Grid &g, vector<Particle> &plasma)
 {
-    int n = g.retCells();
-    int count = (int)plasma.size();
-
     upload(g, plasma);
-    check(cudaMemcpy(dE, g.EData(), n * sizeof(double), cudaMemcpyHostToDevice));
-    pushKernel<<<blocksFor(count), BLOCK>>>(dParticles, count, dE, g.retLength(), g.retSpacing(), n);
-    finishKernel();
+    check(cudaMemcpy(dE, g.EData(), PAPER_N * sizeof(double), cudaMemcpyHostToDevice));
+    pushKernel<<<dBlocks, BLOCK>>>(dParticles, dCount, dE, g.retLength(), g.retSpacing(), ELECTRON_Q / ELECTRON_M, DT);
+    check(cudaGetLastError());
+    check(cudaDeviceSynchronize());
 }
 
 void gpuDepositCharge(Grid &g, const vector<Particle> &plasma, size_t total)
 {
-    int n = g.retCells();
-    int count = (int)plasma.size();
-    double w = g.chargeWeight(total);
-
     upload(g, plasma);
-    check(cudaMemset(dRho, 0, n * sizeof(double)));
-    int blocks = min(depositBlocks, blocksFor(count, DEPOSIT_BLOCK));
-    depositKernel<<<blocks, DEPOSIT_BLOCK, n * sizeof(double)>>>(dParticles, count, dRho, w, g.retSpacing(), n);
-    finishKernel();
-    check(cudaMemcpy(g.rhoData(), dRho, n * sizeof(double), cudaMemcpyDeviceToHost));
+    check(cudaMemset(dRho, 0, PAPER_N * sizeof(double)));
+    depositKernel<<<dBlocks, BLOCK>>>(dParticles, dCount, dRho, g.chargeWeight(total), g.retSpacing());
+    check(cudaGetLastError());
+    check(cudaMemcpy(g.rhoData(), dRho, PAPER_N * sizeof(double), cudaMemcpyDeviceToHost));
 }
 
 Energy gpuMeasure(const Grid &g, const vector<Particle> &plasma, size_t total)
 {
-    int count = (int)plasma.size();
-    double m = macroMass(g, total);
-    double ke = 0.0, mom = 0.0;
-
     upload(g, plasma);
-    measureKernel<<<SUM_BLOCKS, BLOCK>>>(dParticles, count, dSums);
-    finishKernel();
+    measureKernel<<<dBlocks, BLOCK>>>(dParticles, dCount, dPartial);
+    check(cudaGetLastError());
+    vector<double> partial(2 * dBlocks);
+    check(cudaMemcpy(partial.data(), dPartial, partial.size() * sizeof(double), cudaMemcpyDeviceToHost));
 
-    vector<double2> sums(SUMS);
-    check(cudaMemcpy(sums.data(), dSums, SUMS * sizeof(double2), cudaMemcpyDeviceToHost));
-    for (int t = 0; t < SUMS; t++)
+    double ke = 0.0, mom = 0.0;
+    for (int b = 0; b < dBlocks; b++)
     {
-        ke += sums[t].x;
-        mom += sums[t].y;
+        ke += partial[2 * b];
+        mom += partial[2 * b + 1];
     }
+    double m = macroMass(g, total);
     return { 0.5 * m * ke, g.fieldEnergy(), m * mom };
 }

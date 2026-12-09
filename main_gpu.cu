@@ -2,6 +2,7 @@
 #include "snapshot.hpp"
 #include "gpu.hpp"
 #include <cuda_runtime.h>
+#include <cstdlib>
 
 
 /*
@@ -33,10 +34,24 @@ int main(int argc, char **argv)
         cerr << "cannot use a GPU: " << cudaGetErrorString(error) << endl;
         return 1;
     }
-    cout << "gpu " << gpu.name << "\n" << endl;
+    // GPU_BLOCKS is the most thread blocks each kernel runs, scripts/sweep.sh sets it for the block sweep
+    int maxBlocks = GPU_DEFAULT_BLOCKS;
+    const char *blocksText = getenv("GPU_BLOCKS");
+    if (blocksText)
+    {
+        double blocks = readNumber(blocksText);
+        if (!(blocks >= 1.0 && blocks <= 65535.0 && blocks == floor(blocks)))
+        {
+            cerr << "GPU_BLOCKS must be a whole number from 1 to 65535" << endl;
+            return 1;
+        }
+        maxBlocks = (int)blocks;
+    }
+    gpuSetMaxBlocks(maxBlocks);
+    cout << "gpu " << gpu.name << ", at most " << maxBlocks << " thread blocks of " << GPU_BLOCK << " threads\n" << endl;
 
-    // "gpu" and 1 (one GPU) label this version's rows in output/timing.csv. gpu.cu picks each kernel's block
-    // count itself and copies the particles to the GPU on first use.
-    Version v = { gpuPush, deposit, gpuMeasure, nullptr, 0, 1, "gpu", 1 };
+    // the block limit goes in the threads column of output/timing.csv, which the GPU plots read as blocks.
+    // gpu.cu copies the particles to the GPU on first use.
+    Version v = { gpuPush, deposit, gpuMeasure, nullptr, 0, 1, "gpu", maxBlocks };
     return snapshotCommand(v, argc, argv);
 }

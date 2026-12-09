@@ -55,4 +55,6 @@ if(TS_ENABLE_GPU)
   set(CMAKE_CUDA_STANDARD 17)
   add_executable(ts_gpu main_gpu.cu gpu.cu)
   target_link_libraries(ts_gpu PRIVATE core)
+  # no fused multiply-add, so every operation rounds like the CPU code. The dataset's GPU rows were built this way.
+  target_compile_options(ts_gpu PRIVATE $<$<COMPILE_LANGUAGE:CUDA>:--fmad=false>)
 endif()
