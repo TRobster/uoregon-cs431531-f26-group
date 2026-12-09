@@ -1,14 +1,14 @@
 # Fdb version 4
-["bibtex main"] 1796794733.98104 "main.aux" "main.bbl" "main" 1796794800.2794 0
+["bibtex main"] 1796797376.44578 "main.aux" "main.bbl" "main" 1796797395.81398 0
   "./refs.bib" 1796792266.70537 588 76e95202dab29e098acdbdd57499b024 ""
   "/usr/local/texlive/2026/texmf-dist/bibtex/bst/ieeetran/IEEEtran.bst" 1440712899 57748 7c8250ecf02814ce6ddc0cdbb63df1dd ""
-  "main.aux" 1796794800.00625 9222 af6266af2b2ad00ac8da44e22f81c1f8 "pdflatex"
+  "main.aux" 1796797395.55529 9242 415a99041dadcd0c02e2c4855d2fb499 "pdflatex"
   (generated)
   "main.bbl"
   "main.blg"
   (rewritten before read)
-["pdflatex"] 1796794797.5638 "/Users/hayde/Projects/School/CS431/f26-group/report/main.tex" "main.pdf" "main" 1796794800.27958 0
-  "/Users/hayde/Projects/School/CS431/f26-group/report/main.tex" 1796794797.3088 42805 afa9100ce626bff4d02ccc69ec48bee1 ""
+["pdflatex"] 1796797392.92571 "/Users/hayde/Projects/School/CS431/f26-group/report/main.tex" "main.pdf" "main" 1796797395.81417 0
+  "/Users/hayde/Projects/School/CS431/f26-group/report/main.tex" 1796797391.85237 42847 e99e3df362fb3fadaa2b909e99e7e74d ""
   "/usr/local/texlive/2026/texmf-dist/fonts/enc/dvips/base/8r.enc" 1165713224 4850 80dc9bab7f31fb78a000ccfed0e27cab ""
   "/usr/local/texlive/2026/texmf-dist/fonts/map/fontname/texfonts.map" 1577235249 3524 cb3e574dea2d1052e39280babc910dc8 ""
   "/usr/local/texlive/2026/texmf-dist/fonts/tfm/adobe/courier/pcrr8r.tfm" 1136768653 1292 bd42be2f344128bff6d35d98474adfe3 ""
@@ -132,10 +132,10 @@
   "figures/phase_A0.5.png" 1796792245.56515 1324191 f28e1385c9b2c9f19af384da4dedeffd ""
   "figures/snapshot_A0.5_26M.png" 1796792245.56583 910266 70110173220515a30718e39230a2f693 ""
   "figures/speedup.png" 1796792224.90151 141657 97aaed60f5b6260a7820377d207d4726 ""
-  "main.aux" 1796794800.00625 9222 af6266af2b2ad00ac8da44e22f81c1f8 "pdflatex"
-  "main.bbl" 1796794734.09602 1314 ca5bc549acfbeb9beb91c24a684a0db5 "bibtex main"
-  "main.out" 1796794800.00733 1165 63edfee01f8a9187866ff9273bf66179 "pdflatex"
-  "main.tex" 1796794797.3088 42805 afa9100ce626bff4d02ccc69ec48bee1 ""
+  "main.aux" 1796797395.55529 9242 415a99041dadcd0c02e2c4855d2fb499 "pdflatex"
+  "main.bbl" 1796797376.55108 1314 ca5bc549acfbeb9beb91c24a684a0db5 "bibtex main"
+  "main.out" 1796797395.55638 1165 63edfee01f8a9187866ff9273bf66179 "pdflatex"
+  "main.tex" 1796797391.85237 42847 e99e3df362fb3fadaa2b909e99e7e74d ""
   (generated)
   "main.aux"
   "main.log"
