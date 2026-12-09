@@ -2,13 +2,20 @@
 #include <cuda_runtime.h>
 #include <stdexcept>
 
+
+/*
+Authors: Hayden Rivas, Trevor Robbins, Greg Morrison
+Class: CS431 
+Professor: Choi
+Project: GPU Port of Code 
+*/
 // Basic GPU version of threaded.cpp, with one kernel each for push, deposit and measure.
 // The particles stay on the GPU and the field solve stays on the CPU, so each step only copies
 // E to the GPU, and rho and the energy sums back.
 
-const int BLOCK = 256;                  // threads per block in push and measure
-const int DEPOSIT_BLOCK = 512;          // threads per block in deposit
-const int SUM_BLOCKS = 256;             // blocks used by measure
+const int BLOCK = 256;                  
+const int DEPOSIT_BLOCK = 512;          
+const int SUM_BLOCKS = 256;             
 const int SUMS = SUM_BLOCKS * BLOCK;    // partial sums in measure, one per thread
 
 // on the GPU a particle is a double2, x is the position and y is the velocity
@@ -21,7 +28,7 @@ static double *dRho = nullptr;
 static double2 *dSums = nullptr;
 static int depositBlocks = 0;           // blocks that fit on the GPU at once, set by upload
 
-// same as Particle::cellIndex, which only exists on the CPU
+// same as Particle::cellIndex, which only exists on the CPU, local device return value for same fucntion
 __device__ int cellIndex(double x, double h, int n)
 {
     int i = floor(x / h);

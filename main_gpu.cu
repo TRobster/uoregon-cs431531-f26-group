@@ -3,6 +3,14 @@
 #include "gpu.hpp"
 #include <cuda_runtime.h>
 
+
+/*
+Authors: Hayden Rivas, Trevor Robbins, Greg Morrison
+Class: CS431 
+Professor: Choi
+Project: GPU Launch-Port of Code 
+*/
+
 void deposit(Grid &g, const vector<Particle> &plasma, size_t total)
 {
     gpuDepositCharge(g, plasma, total);
